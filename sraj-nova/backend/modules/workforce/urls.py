@@ -1,7 +1,7 @@
 from django.urls import path
 
 from modules.workforce.career_views import ApplicantCvView, CareerApplyView, CareerRolesView
-from modules.workforce.hr_views import AddStaffView, ApplicantStatusView, ApplicantsView, HireApplicantView
+from modules.workforce.hr_views import AddStaffView, ApplicantStatusView, ApplicantsView, CampaignDeadlineView, HireApplicantView
 from modules.workforce.profile import EmployeeProfileView
 from modules.workforce.views import EmployeeListView, MyEmploymentView
 
@@ -11,6 +11,7 @@ urlpatterns = [
     path("careers/roles/", CareerRolesView.as_view(), name="career-roles"),
     path("careers/apply/", CareerApplyView.as_view(), name="career-apply"),
     path("hr/applicants/", ApplicantsView.as_view(), name="applicants"),
+    path("hr/campaigns/<uuid:campaign_id>/", CampaignDeadlineView.as_view(), name="campaign-deadline"),
     path("hr/applicants/<uuid:applicant_id>/cv/", ApplicantCvView.as_view(), name="applicant-cv"),
     path("hr/applicants/<uuid:applicant_id>/status/", ApplicantStatusView.as_view(), name="applicant-status"),
     path("hr/applicants/<uuid:applicant_id>/hire/", HireApplicantView.as_view(), name="hire-applicant"),

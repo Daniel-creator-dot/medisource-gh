@@ -26,7 +26,6 @@ def pdf(name="cv.pdf", body=b"%PDF-1.4 sample cv"):
 
 
 @pytest.mark.django_db
-@pytest.mark.django_db
 def test_factory_vacancies_from_the_notice_are_closed(api):
     roles = api.get("/api/v1/careers/roles/")
     assert roles.status_code == 200
@@ -42,6 +41,47 @@ def test_factory_vacancies_from_the_notice_are_closed(api):
     open_titles = {row["title"] for row in roles.json()["data"]["positions"]}
     assert "Mechanical Foreman" not in open_titles
     assert "Dryer Kiln Operators" not in open_titles
+
+
+@pytest.mark.django_db
+def test_a_deadline_can_be_activated_and_then_the_notice_can_be_closed_again(api):
+    call_command("seed_demo")
+    campaign = api.get("/api/v1/careers/roles/").json()["data"]["campaigns"][0]
+    assert campaign["closed"] is True
+    vacancy_id = campaign["teams"][0]["roles"][0]["id"]
+
+    def payload():
+        return {
+            "first_name": "Kojo",
+            "last_name": "Mensah",
+            "email": "kojo@example.test",
+            "phone": "0200000001",
+            "vacancy_id": vacancy_id,
+            "cv": pdf(),
+        }
+
+    assert api.post("/api/v1/careers/apply/", payload(), format="multipart").status_code == 400
+    auth(api, "client.ashanti@sample.sraj.test")
+    assert api.post(f"/api/v1/hr/campaigns/{campaign['id']}/", {"action": "activate", "closes_on": "2026-12-31"}, format="json").status_code == 403
+    auth(api, "nova.owner@sample.sraj.test")
+    past = api.post(f"/api/v1/hr/campaigns/{campaign['id']}/", {"action": "activate", "closes_on": "2026-11-30"}, format="json")
+    assert past.status_code == 400
+    opened = api.post(f"/api/v1/hr/campaigns/{campaign['id']}/", {"action": "activate", "closes_on": "2026-12-31"}, format="json")
+    assert opened.status_code == 200
+    assert opened.json()["data"]["campaigns"][0]["closed"] is False
+    assert opened.json()["data"]["campaigns"][0]["closes_on"] == "2026-12-31"
+    api.credentials()
+    created = api.post("/api/v1/careers/apply/", payload(), format="multipart")
+    assert created.status_code == 201
+    auth(api, "nova.ops@sample.sraj.test")
+    listed = api.get("/api/v1/hr/applicants/").json()["data"]
+    row = next(item for item in listed if item["email"] == "kojo@example.test")
+    assert row["position"] == campaign["teams"][0]["roles"][0]["title"]
+    closed = api.post(f"/api/v1/hr/campaigns/{campaign['id']}/", {"action": "close"}, format="json")
+    assert closed.status_code == 200
+    assert closed.json()["data"]["campaigns"][0]["closed"] is True
+    api.credentials()
+    assert api.post("/api/v1/careers/apply/", payload(), format="multipart").status_code == 400
 
 
 @pytest.mark.django_db

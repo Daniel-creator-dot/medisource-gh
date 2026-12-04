@@ -6,14 +6,13 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
-from django.utils import timezone
-
 from common.api import error_response, ok
 from common.read_cache import cached_read
 from modules.identity.models import AGENCY_ROLES
 from modules.organization.models import Client, ClientStatus, JobPosition
-from modules.workforce.hiring import HiringError, add_applicant, applicant_row
-from modules.workforce.models import Applicant, RecruitmentCampaign
+from modules.workforce.campaigns import campaign_rows
+from modules.workforce.hiring import HiringError, add_applicant, add_campaign_applicant, applicant_row
+from modules.workforce.models import Applicant
 
 CV_MAX_BYTES = 5 * 1024 * 1024
 CV_TYPES = {
@@ -71,36 +70,13 @@ def _career_roles():
         {"id": str(position.id), "client_id": str(position.client_id), "title": position.title, "skill": position.required_skill}
         for position in JobPosition.objects.order_by("title")
     ]
-    return {"sites": sites, "positions": positions, "closed_campaigns": _closed_campaigns()}
-
-
-def _closed_campaigns():
-    today = timezone.localdate()
-    payload = []
-    campaigns = RecruitmentCampaign.objects.prefetch_related("vacancies")
-    for campaign in campaigns:
-        closed = campaign.status == "closed" or campaign.closes_on < today
-        groups = []
-        index = {}
-        for vacancy in campaign.vacancies.all():
-            key = (vacancy.team, vacancy.shift)
-            if key not in index:
-                index[key] = {"team": vacancy.team, "shift": vacancy.shift, "titles": []}
-                groups.append(index[key])
-            index[key]["titles"].append(vacancy.title)
-        payload.append(
-            {
-                "name": campaign.name,
-                "employer": campaign.employer,
-                "unit": campaign.unit,
-                "location": campaign.location,
-                "requirements": campaign.requirements,
-                "closes_on": campaign.closes_on.isoformat(),
-                "closed": closed,
-                "teams": groups,
-            }
-        )
-    return payload
+    campaigns = campaign_rows()
+    return {
+        "sites": sites,
+        "positions": positions,
+        "campaigns": campaigns,
+        "closed_campaigns": [row for row in campaigns if row["closed"]],
+    }
 
 
 class CareerApplyView(APIView):
@@ -110,6 +86,17 @@ class CareerApplyView(APIView):
     def post(self, request):
         try:
             cv = read_cv(request.FILES.get("cv"))
+            if request.data.get("vacancy_id"):
+                applicant = add_campaign_applicant(
+                    first_name=request.data.get("first_name"),
+                    last_name=request.data.get("last_name"),
+                    phone=request.data.get("phone") or "",
+                    email=request.data.get("email") or "",
+                    note=request.data.get("note") or "",
+                    vacancy_id=request.data.get("vacancy_id"),
+                    cv=cv,
+                )
+                return ok({"id": str(applicant.id), "status": applicant.status}, status=201)
             applicant = add_applicant(
                 first_name=request.data.get("first_name"),
                 last_name=request.data.get("last_name"),

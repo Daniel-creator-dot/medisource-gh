@@ -98,6 +98,23 @@ def add_staff(*, first_name, last_name, site_id, department_id, position_id, hou
 
 def applicant_row(applicant: Applicant) -> dict:
     hired = applicant.hired_employee
+    if applicant.site_id is None:
+        vacancy = applicant.vacancy
+        client_name = vacancy.campaign.employer if vacancy is not None else ""
+        site_name = vacancy.campaign.name if vacancy is not None else ""
+        department = vacancy.team if vacancy is not None else ""
+        position = vacancy.title if vacancy is not None else ""
+        site_id = ""
+        department_id = ""
+        position_id = ""
+    else:
+        client_name = applicant.site.client.legal_name
+        site_name = applicant.site.name
+        department = applicant.department.name
+        position = applicant.position.title
+        site_id = str(applicant.site_id)
+        department_id = str(applicant.department_id)
+        position_id = str(applicant.position_id)
     return {
         "id": str(applicant.id),
         "first_name": applicant.first_name,
@@ -110,13 +127,13 @@ def applicant_row(applicant: Applicant) -> dict:
         "status": applicant.status,
         "note": applicant.note,
         "is_demo": applicant.is_demo,
-        "client_name": applicant.site.client.legal_name,
-        "site_name": applicant.site.name,
-        "department": applicant.department.name,
-        "position": applicant.position.title,
-        "site_id": str(applicant.site_id),
-        "department_id": str(applicant.department_id),
-        "position_id": str(applicant.position_id),
+        "client_name": client_name,
+        "site_name": site_name,
+        "department": department,
+        "position": position,
+        "site_id": site_id,
+        "department_id": department_id,
+        "position_id": position_id,
         "employee_number": hired.agency_employee_number if hired else None,
         "employee_id": str(hired.id) if hired else None,
     }
@@ -151,6 +168,36 @@ def add_applicant(*, first_name, last_name, phone, skill, site_id, department_id
     return applicant
 
 
+@transaction.atomic
+def add_campaign_applicant(*, first_name, last_name, phone, email, note, vacancy_id, cv):
+    from modules.workforce.campaigns import open_vacancy
+
+    vacancy = open_vacancy(vacancy_id)
+    address = _email(email) if email else ""
+    filename, content_type, data = cv if cv else ("", "", None)
+    if not filename:
+        raise HiringError("cv_required", "Upload a CV as a PDF or Word file.")
+    if address and Applicant.objects.filter(
+        email=address,
+        vacancy=vacancy,
+        status__in=[ApplicantStatus.APPLIED, ApplicantStatus.SCREENING, ApplicantStatus.OFFERED],
+    ).exists():
+        raise HiringError("already_applied", "An open application for this job already uses that email.")
+    return Applicant.objects.create(
+        first_name=_clean_name(first_name, "first name"),
+        last_name=_clean_name(last_name, "last name"),
+        phone=(phone or "").strip()[:40],
+        email=address,
+        skill=vacancy.title[:80],
+        vacancy=vacancy,
+        note=(note or "").strip()[:240],
+        status=ApplicantStatus.APPLIED,
+        cv_filename=filename,
+        cv_content_type=content_type,
+        cv_file=data,
+    )
+
+
 def _email(value) -> str:
     address = str(value or "").strip().lower()[:200]
     if "@" not in address or address.startswith("@") or address.endswith("@") or " " in address:
@@ -174,6 +221,8 @@ def hire_applicant(applicant: Applicant, hourly_rate) -> Employee:
         raise HiringError("already_hired", "This person is already on the staff list.")
     if applicant.status == ApplicantStatus.REJECTED:
         raise HiringError("rejected", "A rejected application cannot be hired. Add them again if the decision changed.")
+    if applicant.site_id is None or applicant.department_id is None or applicant.position_id is None:
+        raise HiringError("placement_required", "This application is not on a plant. Add the person from the staff form with a plant, department, and position.")
     employee = add_staff(
         first_name=applicant.first_name,
         last_name=applicant.last_name,

@@ -4,8 +4,9 @@ from rest_framework.views import APIView
 
 from common.api import error_response, ok
 from modules.identity.models import AGENCY_ROLES
+from modules.workforce.campaigns import activate_deadline, campaign_rows, close_campaign
 from modules.workforce.hiring import HiringError, add_applicant, add_staff, applicant_row, hire_applicant, set_applicant_status
-from modules.workforce.models import Applicant
+from modules.workforce.models import Applicant, RecruitmentCampaign
 
 
 def _agency(user):
@@ -45,7 +46,9 @@ class ApplicantsView(APIView):
 
     def get(self, request):
         _agency(request.user)
-        applicants = Applicant.objects.defer("cv_file").select_related("site__client", "department", "position", "hired_employee")
+        applicants = Applicant.objects.defer("cv_file").select_related(
+            "site__client", "department", "position", "hired_employee", "vacancy__campaign"
+        )
         return ok([applicant_row(applicant) for applicant in applicants])
 
     def post(self, request):
@@ -63,7 +66,9 @@ class ApplicantsView(APIView):
             )
         except HiringError as exc:
             return error_response(exc.code, exc.message, 400)
-        applicant = Applicant.objects.select_related("site__client", "department", "position", "hired_employee").get(pk=applicant.pk)
+        applicant = Applicant.objects.select_related(
+            "site__client", "department", "position", "hired_employee", "vacancy__campaign"
+        ).get(pk=applicant.pk)
         return ok(applicant_row(applicant), status=201)
 
 
@@ -79,8 +84,31 @@ class ApplicantStatusView(APIView):
             set_applicant_status(applicant, request.data.get("status") or "")
         except HiringError as exc:
             return error_response(exc.code, exc.message, 400)
-        applicant = Applicant.objects.select_related("site__client", "department", "position", "hired_employee").get(pk=applicant.pk)
+        applicant = Applicant.objects.select_related(
+            "site__client", "department", "position", "hired_employee", "vacancy__campaign"
+        ).get(pk=applicant.pk)
         return ok(applicant_row(applicant))
+
+
+class CampaignDeadlineView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, campaign_id):
+        _agency(request.user)
+        campaign = RecruitmentCampaign.objects.filter(pk=campaign_id).first()
+        if campaign is None:
+            raise NotFound()
+        action = str(request.data.get("action") or "").strip()
+        try:
+            if action == "activate":
+                activate_deadline(campaign, request.data.get("closes_on"))
+            elif action == "close":
+                close_campaign(campaign)
+            else:
+                return error_response("action_invalid", "Choose activate or close.", 400)
+        except HiringError as exc:
+            return error_response(exc.code, exc.message, 400)
+        return ok({"campaigns": campaign_rows()})
 
 
 class HireApplicantView(APIView):
