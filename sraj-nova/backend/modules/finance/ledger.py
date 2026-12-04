@@ -91,11 +91,20 @@ def _open_entries(invoice: ClientInvoice):
 
 
 def invoice_has_open_journal(invoice: ClientInvoice) -> bool:
+    prefetched = getattr(invoice, "_prefetched_objects_cache", None)
+    if prefetched is not None and "journals" in prefetched:
+        journals = list(invoice.journals.all())
+        reversed_ids = {item.reverses_id for item in journals if item.reverses_id}
+        return any(item.reverses_id is None and item.id not in reversed_ids for item in journals)
     return _open_entries(invoice).exists()
 
 
 def invoice_outstanding(invoice: ClientInvoice) -> Decimal:
-    paid = invoice.receipts.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    prefetched = getattr(invoice, "_prefetched_objects_cache", None)
+    if prefetched is not None and "receipts" in prefetched:
+        paid = sum((receipt.amount for receipt in invoice.receipts.all()), Decimal("0.00"))
+    else:
+        paid = invoice.receipts.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
     return money(invoice.total - paid)
 
 
@@ -291,10 +300,16 @@ def trial_balance() -> dict:
     rows = []
     total_debit = Decimal("0.00")
     total_credit = Decimal("0.00")
+    posted = (
+        JournalLine.objects.filter(entry__status=JournalStatus.POSTED)
+        .values("account_id")
+        .annotate(debit=Sum("debit"), credit=Sum("credit"))
+    )
+    by_account = {row["account_id"]: row for row in posted}
     for account in Account.objects.order_by("code"):
-        totals = account.lines.filter(entry__status=JournalStatus.POSTED).aggregate(debit=Sum("debit"), credit=Sum("credit"))
-        debit = money(totals["debit"] or 0)
-        credit = money(totals["credit"] or 0)
+        totals = by_account.get(account.id, {})
+        debit = money(totals.get("debit") or 0)
+        credit = money(totals.get("credit") or 0)
         total_debit += debit
         total_credit += credit
         rows.append(
@@ -374,7 +389,7 @@ def aging_rows(invoices) -> list[dict]:
 def books_snapshot() -> dict:
     ensure_chart()
     journals = []
-    for entry in JournalEntry.objects.prefetch_related("lines__account").order_by("created_at"):
+    for entry in JournalEntry.objects.prefetch_related("lines__account", "reversals").order_by("created_at"):
         journals.append(
             {
                 "id": str(entry.id),
@@ -382,7 +397,7 @@ def books_snapshot() -> dict:
                 "memo": entry.memo,
                 "status": entry.status,
                 "reversal": entry.reverses_id is not None,
-                "reversed": entry.reversals.exists(),
+                "reversed": any(True for _ in entry.reversals.all()),
                 "lines": [
                     {
                         "code": line.account.code,
@@ -394,7 +409,7 @@ def books_snapshot() -> dict:
                 ],
             }
         )
-    invoices = ClientInvoice.objects.select_related("client").order_by("client__legal_name")
+    invoices = ClientInvoice.objects.select_related("client").prefetch_related("receipts", "journals").order_by("client__legal_name")
     return {
         "accounts": [
             {

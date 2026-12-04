@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { bustReads } from "@/lib/read-cache";
+
 const api = process.env.API_URL || "http://127.0.0.1:8010";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +51,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     const status = type.includes("application/json") ? response.status : 502;
     const outgoing = new NextResponse(payload, { status, headers: { "content-type": "application/json" } });
     for (const cookie of response.headers.getSetCookie()) outgoing.headers.append("set-cookie", cookie);
+    if (request.method !== "GET" && request.method !== "HEAD" && response.ok) bustReads();
     return outgoing;
   } catch {
     return unavailable();

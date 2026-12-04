@@ -4,6 +4,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from common.api import error_response, ok
+from common.read_cache import cached_read
 from modules.governance.services import record_audit
 from modules.identity.cookies import clear_auth_cookies, set_auth_cookies
 from modules.identity.serializers import CodeSerializer, LoginSerializer, UserSerializer
@@ -100,7 +101,7 @@ class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return ok(UserSerializer(request.user).data)
+        return ok(cached_read(request, "me", lambda: UserSerializer(request.user).data))
 
 
 class AccountSettingsView(APIView):

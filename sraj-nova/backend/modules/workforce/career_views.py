@@ -7,6 +7,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from common.api import error_response, ok
+from common.read_cache import cached_read
 from modules.identity.models import AGENCY_ROLES
 from modules.organization.models import Client, ClientStatus, JobPosition
 from modules.workforce.hiring import HiringError, add_applicant, applicant_row
@@ -47,27 +48,28 @@ class CareerRolesView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        sites = []
-        for site in (
-            Client.objects.filter(status=ClientStatus.ACTIVE)
-            .prefetch_related("sites__departments")
-        ):
-            for plant in site.sites.all():
-                sites.append(
-                    {
-                        "id": str(plant.id),
-                        "client_id": str(site.id),
-                        "client_name": site.legal_name,
-                        "name": plant.name,
-                        "city": plant.city,
-                        "departments": [{"id": str(department.id), "name": department.name} for department in plant.departments.all()],
-                    }
-                )
-        positions = [
-            {"id": str(position.id), "client_id": str(position.client_id), "title": position.title, "skill": position.required_skill}
-            for position in JobPosition.objects.order_by("title")
-        ]
-        return ok({"sites": sites, "positions": positions})
+        return ok(cached_read(request, "careers", _career_roles))
+
+
+def _career_roles():
+    sites = []
+    for site in Client.objects.filter(status=ClientStatus.ACTIVE).prefetch_related("sites__departments"):
+        for plant in site.sites.all():
+            sites.append(
+                {
+                    "id": str(plant.id),
+                    "client_id": str(site.id),
+                    "client_name": site.legal_name,
+                    "name": plant.name,
+                    "city": plant.city,
+                    "departments": [{"id": str(department.id), "name": department.name} for department in plant.departments.all()],
+                }
+            )
+    positions = [
+        {"id": str(position.id), "client_id": str(position.client_id), "title": position.title, "skill": position.required_skill}
+        for position in JobPosition.objects.order_by("title")
+    ]
+    return {"sites": sites, "positions": positions}
 
 
 class CareerApplyView(APIView):

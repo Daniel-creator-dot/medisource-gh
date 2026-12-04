@@ -66,6 +66,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "common.middleware.CookieAuthCsrfMiddleware",
+    "common.middleware.BustReadCacheMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

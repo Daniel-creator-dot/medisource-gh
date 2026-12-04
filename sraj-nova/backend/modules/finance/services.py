@@ -114,7 +114,9 @@ def _site_labor(clients, start, end) -> list[dict]:
 def finance_summary(user) -> dict:
     clients = scoped_clients(user)
     start = week_start()
-    invoices = list(ClientInvoice.objects.filter(week_start=start, client__in=clients).select_related("client"))
+    invoices = list(
+        ClientInvoice.objects.filter(week_start=start, client__in=clients).select_related("client").prefetch_related("receipts")
+    )
     from modules.finance.ledger import cash_balance, invoice_outstanding
 
     employment = sum((invoice.employment_cost for invoice in invoices), Decimal("0.00"))

@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from common.api import error_response, ok
+from common.read_cache import cached_read
 from modules.identity.models import AGENCY_ROLES, AgencyRole
 from modules.operations.coverage import assignment_block, coverage
 from modules.operations.models import (
@@ -54,7 +55,7 @@ class DepartmentBoardView(APIView):
     def get(self, request):
         if request.user.role == AgencyRole.EMPLOYEE:
             raise PermissionDenied()
-        return ok(department_board(request.user))
+        return ok(cached_read(request, "departments", lambda: department_board(request.user)))
 
 
 class FactoryFloorView(APIView):
@@ -63,7 +64,7 @@ class FactoryFloorView(APIView):
     def get(self, request):
         if request.user.role == AgencyRole.EMPLOYEE:
             raise PermissionDenied()
-        return ok(factory_floor(request.user))
+        return ok(cached_read(request, "floor", lambda: factory_floor(request.user)))
 
 
 class CoverageView(APIView):
@@ -72,8 +73,11 @@ class CoverageView(APIView):
     def get(self, request):
         if request.user.role == AgencyRole.EMPLOYEE:
             raise PermissionDenied()
-        allowed = set(scoped_clients(request.user).values_list("legal_name", flat=True))
-        return ok([row for row in coverage() if row["client_name"] in allowed])
+        def build():
+            allowed = set(scoped_clients(request.user).values_list("legal_name", flat=True))
+            return [row for row in coverage() if row["client_name"] in allowed]
+
+        return ok(cached_read(request, "coverage", build))
 
 
 class AssignShiftView(APIView):
@@ -105,12 +109,12 @@ class WorkOptionsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        clients = scoped_clients(request.user)
-        sites = ClientSite.objects.filter(client__in=clients).select_related("client").prefetch_related("departments")
-        positions = JobPosition.objects.filter(client__in=clients)
-        workers = scoped_employees(request.user)
-        return ok(
-            {
+        def build():
+            clients = scoped_clients(request.user)
+            sites = ClientSite.objects.filter(client__in=clients).select_related("client").prefetch_related("departments")
+            positions = JobPosition.objects.filter(client__in=clients)
+            workers = scoped_employees(request.user)
+            return {
                 "can_open_shift": request.user.role in AGENCY_ROLES,
                 "can_record_attendance": request.user.role != AgencyRole.CLIENT_USER,
                 "can_request_staff": request.user.role != AgencyRole.EMPLOYEE,
@@ -139,7 +143,8 @@ class WorkOptionsView(APIView):
                     for worker in workers
                 ],
             }
-        )
+
+        return ok(cached_read(request, "work-options", build))
 
 
 class OpenShiftView(APIView):

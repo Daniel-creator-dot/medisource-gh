@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from common.api import error_response, ok
+from common.read_cache import cached_read
 from modules.finance.ledger import (
     BooksError,
     books_snapshot,
@@ -50,7 +51,7 @@ class FinanceView(APIView):
     def get(self, request):
         if request.user.role == AgencyRole.EMPLOYEE:
             raise PermissionDenied()
-        return ok(finance_summary(request.user))
+        return ok(cached_read(request, "finance", lambda: finance_summary(request.user)))
 
 
 class RebuildInvoicesView(APIView):
@@ -67,7 +68,7 @@ class LedgerPositionView(APIView):
 
     def get(self, request):
         _agency(request.user)
-        return ok(ledger_position())
+        return ok(cached_read(request, "position", ledger_position))
 
 
 class BooksView(APIView):
@@ -75,7 +76,7 @@ class BooksView(APIView):
 
     def get(self, request):
         _agency(request.user)
-        return ok(books_snapshot())
+        return ok(cached_read(request, "books", books_snapshot))
 
 
 class PostWeekView(APIView):

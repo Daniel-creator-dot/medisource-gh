@@ -2,16 +2,21 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
+import { readCached, saveCached } from "@/lib/read-cache";
+
 const api = process.env.API_URL || "http://127.0.0.1:8010";
 
 export type ApiResult<T> = { status: number; data: T | null; message: string | null };
 
 export const apiGet = cache(async function apiGet<T>(path: string): Promise<ApiResult<T>> {
   const jar = await cookies();
+  const cookie = jar.toString();
+  const hit = readCached(cookie, path);
+  if (hit) return hit as ApiResult<T>;
   let response: Response;
   try {
     response = await fetch(`${api}/api/v1${path}`, {
-      headers: { cookie: jar.toString(), accept: "application/json" },
+      headers: { cookie, accept: "application/json" },
       cache: "no-store",
       signal: AbortSignal.timeout(70000),
     });
@@ -22,7 +27,9 @@ export const apiGet = cache(async function apiGet<T>(path: string): Promise<ApiR
   const text = await response.text();
   try {
     const body = (text ? JSON.parse(text) : {}) as { data?: T; error?: { message?: string } };
-    return { status: response.status, data: body.data ?? null, message: body.error?.message ?? null };
+    const result = { status: response.status, data: body.data ?? null, message: body.error?.message ?? null };
+    if (response.ok) saveCached(cookie, path, result);
+    return result;
   } catch {
     return { status: response.status, data: null, message: "The API returned a page instead of data." };
   }

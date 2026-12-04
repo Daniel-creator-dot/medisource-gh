@@ -38,6 +38,21 @@ class EnsureApiSlashMiddleware(MiddlewareMixin):
         return None
 
 
+class BustReadCacheMiddleware(MiddlewareMixin):
+    """A successful write makes the next read rebuild from the database."""
+
+    def process_response(self, request, response):
+        if (
+            request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            and response.status_code < 400
+            and request.path.startswith("/api/")
+        ):
+            from common.read_cache import bust
+
+            bust()
+        return response
+
+
 class CookieAuthCsrfMiddleware(MiddlewareMixin):
     def process_view(self, request, callback, callback_args, callback_kwargs):
         if request.method in ("GET", "HEAD", "OPTIONS", "TRACE"):

@@ -1,16 +1,28 @@
+from django.db.models import Prefetch
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from common.api import ok
+from common.read_cache import cached_read
 from modules.identity.models import AgencyRole
 from modules.operations.services import scoped_employees
-from modules.workforce.models import Employee
+from modules.workforce.models import Deployment, Employee, EmploymentContract
+
+
+def _current(employee: Employee, relation: str):
+    manager = getattr(employee, relation)
+    prefetched = getattr(employee, "_prefetched_objects_cache", None)
+    if prefetched is not None and relation in prefetched:
+        return next((item for item in manager.all() if item.is_current), None)
+    if relation == "contracts":
+        return manager.filter(is_current=True).select_related("legal_employer_client").first()
+    return manager.filter(is_current=True).select_related("client", "site", "department", "position").first()
 
 
 def _employee_payload(employee: Employee, *, include_employer: bool) -> dict:
-    contract = employee.contracts.filter(is_current=True).select_related("legal_employer_client").first()
-    deployment = employee.deployments.filter(is_current=True).select_related("client", "site", "department", "position").first()
+    contract = _current(employee, "contracts")
+    deployment = _current(employee, "deployments")
     payload = {
         "id": str(employee.id),
         "agency_employee_number": employee.agency_employee_number,
@@ -45,8 +57,20 @@ class EmployeeListView(APIView):
             include_employer = True
         else:
             include_employer = True
-        employees = scoped_employees(request.user).prefetch_related("contracts", "deployments")
-        return ok([_employee_payload(employee, include_employer=include_employer) for employee in employees])
+        def build():
+            employees = scoped_employees(request.user).prefetch_related(
+                Prefetch(
+                    "contracts",
+                    queryset=EmploymentContract.objects.filter(is_current=True).select_related("legal_employer_client"),
+                ),
+                Prefetch(
+                    "deployments",
+                    queryset=Deployment.objects.filter(is_current=True).select_related("client", "site", "department", "position"),
+                ),
+            )
+            return [_employee_payload(employee, include_employer=include_employer) for employee in employees]
+
+        return ok(cached_read(request, "employees", build))
 
 
 class MyEmploymentView(APIView):
