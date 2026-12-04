@@ -9,6 +9,7 @@ from modules.workforce.models import (
     ApplicantStatus,
     Deployment,
     Employee,
+    EmployeeStatus,
     EmploymentContract,
     LegalEmployerKind,
     PayProfile,
@@ -65,11 +66,32 @@ def _clean_name(value, label: str) -> str:
 def add_staff(*, first_name, last_name, site_id, department_id, position_id, hourly_rate, skill="", summary="Added from the HR desk."):
     site, department, position = _placement(site_id, department_id, position_id)
     rate = _rate(hourly_rate)
+    first = _clean_name(first_name, "first name")
+    last = _clean_name(last_name, "last name")
+    already = (
+        Deployment.objects.filter(
+            is_current=True,
+            department=department,
+            position=position,
+            employee__status=EmployeeStatus.ACTIVE,
+            employee__first_name__iexact=first,
+            employee__last_name__iexact=last,
+        )
+        .select_related("employee")
+        .order_by("employee__agency_employee_number")
+        .first()
+    )
+    if already is not None:
+        person = already.employee
+        raise HiringError(
+            "already_on_roster",
+            f"{person.agency_employee_number} {person.first_name} {person.last_name} is already in this department.",
+        )
     today = timezone.localdate()
     employee = Employee.objects.create(
         agency_employee_number=_next_number(),
-        first_name=_clean_name(first_name, "first name"),
-        last_name=_clean_name(last_name, "last name"),
+        first_name=first,
+        last_name=last,
         status="active",
     )
     EmploymentContract.objects.create(

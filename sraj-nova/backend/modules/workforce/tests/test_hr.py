@@ -5,7 +5,9 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from modules.identity.models import User
 from modules.organization.models import Department, JobPosition
-from modules.workforce.models import Applicant, Employee
+from django.utils import timezone
+
+from modules.workforce.models import Applicant, Deployment, Employee
 
 
 def auth(api, email):
@@ -69,3 +71,47 @@ def test_recruitment_hire_creates_one_worker_and_tax_is_not_calculated(api):
     assert body["statutory_engine"] == "not_active"
     assert body["net_pay"] is None
     assert all(item["amount"] is None for item in body["items"])
+
+
+@pytest.mark.django_db
+def test_the_same_person_is_not_listed_twice_in_one_job(api):
+    call_command("seed_demo")
+    department = Department.objects.get(name="Electrical", site__name="Ashanti Grinding Plant")
+    site = department.site
+    position = JobPosition.objects.get(client=site.client, title="Packing operator")
+    today = timezone.localdate()
+    for number in ("SN-9002", "SN-9003"):
+        employee = Employee.objects.create(
+            agency_employee_number=number, first_name="Samuel", last_name="Banini", status="active"
+        )
+        Deployment.objects.create(
+            employee=employee,
+            client=site.client,
+            site=site,
+            department=department,
+            position=position,
+            starts_on=today,
+            is_current=True,
+        )
+    auth(api, "nova.ops@sample.sraj.test")
+    board = api.get("/api/v1/departments/").json()["data"]
+    plant = next(row for row in board["plants"] if row["site_name"] == "Ashanti Grinding Plant")
+    electrical = next(row for row in plant["departments"] if row["name"] == "Electrical")
+    assert [row["worker_name"] for row in electrical["roster"]].count("Samuel Banini") == 1
+    assert electrical["deployed"] == 1
+    assert electrical["roster"][0]["worker_number"] == "SN-9002"
+    blocked = api.post(
+        "/api/v1/hr/staff/",
+        {
+            "first_name": "samuel",
+            "last_name": "banini",
+            "site_id": str(site.id),
+            "department_id": str(department.id),
+            "position_id": str(position.id),
+            "hourly_rate": "20.00",
+        },
+        format="json",
+    )
+    assert blocked.status_code == 400
+    assert blocked.json()["error"]["code"] == "already_on_roster"
+    assert "SN-9002" in blocked.json()["error"]["message"]

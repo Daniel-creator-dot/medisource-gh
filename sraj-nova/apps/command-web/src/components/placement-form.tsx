@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { readJson } from "@/lib/read-json";
 
@@ -108,9 +108,12 @@ export function HrDesk() {
   const [rate, setRate] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const saving = useRef(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (saving.current) return;
+    saving.current = true;
     setPending(true);
     const result = await postJson("/api/v1/hr/staff/", {
       first_name: firstName,
@@ -121,6 +124,7 @@ export function HrDesk() {
       hourly_rate: rate,
       skill: placement.skill,
     });
+    saving.current = false;
     setPending(false);
     if (result.error) {
       setMessage(result.error);

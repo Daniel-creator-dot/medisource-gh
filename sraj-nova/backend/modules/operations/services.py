@@ -375,6 +375,21 @@ def factory_floor(user) -> dict:
 PLANT_DEPARTMENTS = ("Production", "Packing", "Quality", "Mechanical", "Electrical", "Health and safety")
 
 
+def _roster_name(position_id, first_name, last_name):
+    return (position_id, first_name.strip().lower(), last_name.strip().lower())
+
+
+def _one_person_per_job(deployments):
+    """A double save of the same name and job is one person, not two rows."""
+    chosen = {}
+    for row in deployments:
+        key = _roster_name(row.position_id, row.employee.first_name, row.employee.last_name)
+        current = chosen.get(key)
+        if current is None or row.employee.agency_employee_number < current.employee.agency_employee_number:
+            chosen[key] = row
+    return list(chosen.values())
+
+
 def department_board(user) -> dict:
     """Roster for each plant department from stored deployments and today's shifts."""
     from modules.organization.models import ClientSite
@@ -403,7 +418,7 @@ def department_board(user) -> dict:
         )
         for department in ordered:
             dep_shifts = [shift for shift in shifts if shift.department_id == department.id]
-            dep_people = [row for row in deployments if row.department_id == department.id]
+            dep_people = _one_person_per_job([row for row in deployments if row.department_id == department.id])
             roster = []
             seen = set()
             on_duty = late = absent = 0
@@ -429,6 +444,7 @@ def department_board(user) -> dict:
                 elif state == "absent":
                     absent += 1
                 seen.add(shift.employee_id)
+                seen.add(_roster_name(shift.position_id, shift.employee.first_name, shift.employee.last_name))
                 roster.append(
                     {
                         "employee_id": str(shift.employee_id),
@@ -441,8 +457,9 @@ def department_board(user) -> dict:
                     }
                 )
             for row in dep_people:
-                if row.employee_id in seen:
+                if row.employee_id in seen or _roster_name(row.position_id, row.employee.first_name, row.employee.last_name) in seen:
                     continue
+                seen.add(_roster_name(row.position_id, row.employee.first_name, row.employee.last_name))
                 roster.append(
                     {
                         "employee_id": str(row.employee_id),

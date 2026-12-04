@@ -58,7 +58,7 @@ class EmployeeListView(APIView):
         else:
             include_employer = True
         def build():
-            employees = scoped_employees(request.user).prefetch_related(
+            employees = scoped_employees(request.user).exclude(status__in=["terminated", "resigned"]).prefetch_related(
                 Prefetch(
                     "contracts",
                     queryset=EmploymentContract.objects.filter(is_current=True).select_related("legal_employer_client"),
