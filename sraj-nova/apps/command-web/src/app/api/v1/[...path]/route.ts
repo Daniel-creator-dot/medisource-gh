@@ -32,8 +32,15 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       cache: "no-store",
       signal: AbortSignal.timeout(70000),
     });
-    const text = await response.text();
     const type = response.headers.get("content-type") || "";
+    if (response.ok && type && !type.includes("application/json") && !type.includes("text/html")) {
+      const bytes = await response.arrayBuffer();
+      const headers = new Headers({ "content-type": type });
+      const disposition = response.headers.get("content-disposition");
+      if (disposition) headers.set("content-disposition", disposition);
+      return new NextResponse(bytes, { status: response.status, headers });
+    }
+    const text = await response.text();
     const payload = type.includes("application/json")
       ? text || "{}"
       : JSON.stringify({

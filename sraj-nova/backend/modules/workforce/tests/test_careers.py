@@ -1,0 +1,72 @@
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from modules.identity.models import User
+from modules.organization.models import Department, JobPosition
+from modules.workforce.models import Applicant
+
+
+def auth(api, email):
+    user = User.objects.get(email=email)
+    access = str(RefreshToken.for_user(user).access_token)
+    api.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+    return api
+
+
+@pytest.fixture
+def api():
+    return APIClient()
+
+
+def pdf(name="cv.pdf", body=b"%PDF-1.4 sample cv"):
+    return SimpleUploadedFile(name, body, content_type="application/pdf")
+
+
+@pytest.mark.django_db
+def test_public_registration_stores_a_cv_and_agency_can_screen_it(api):
+    call_command("seed_demo")
+    roles = api.get("/api/v1/careers/roles/")
+    assert roles.status_code == 200
+    site = next(row for row in roles.json()["data"]["sites"] if row["name"] == "Ashanti Grinding Plant")
+    department = next(row for row in site["departments"] if row["name"] == "Packing")
+    position = next(row for row in roles.json()["data"]["positions"] if row["title"] == "Packing operator" and row["client_id"] == site["client_id"])
+    payload = {
+        "first_name": "Akosua",
+        "last_name": "Mensima",
+        "email": "akosua@example.test",
+        "phone": "0200000000",
+        "site_id": site["id"],
+        "department_id": department["id"],
+        "position_id": position["id"],
+        "note": "Available for the day shift.",
+    }
+    missing = api.post("/api/v1/careers/apply/", payload, format="multipart")
+    assert missing.status_code == 400
+    bad = api.post("/api/v1/careers/apply/", {**payload, "cv": SimpleUploadedFile("cv.pdf", b"not a pdf")}, format="multipart")
+    assert bad.status_code == 400
+    created = api.post("/api/v1/careers/apply/", {**payload, "cv": pdf()}, format="multipart")
+    assert created.status_code == 201
+    again = api.post("/api/v1/careers/apply/", {**payload, "cv": pdf()}, format="multipart")
+    assert again.status_code == 400
+    applicant = Applicant.objects.get(email="akosua@example.test")
+    assert applicant.status == "applied"
+    assert bytes(applicant.cv_file).startswith(b"%PDF")
+    assert api.get(f"/api/v1/hr/applicants/{applicant.id}/cv/").status_code == 401
+    auth(api, "client.ashanti@sample.sraj.test")
+    assert api.get(f"/api/v1/hr/applicants/{applicant.id}/cv/").status_code == 403
+    auth(api, "nova.ops@sample.sraj.test")
+    download = api.get(f"/api/v1/hr/applicants/{applicant.id}/cv/")
+    assert download.status_code == 200
+    assert download.content.startswith(b"%PDF")
+    assert "cv.pdf" in download["Content-Disposition"]
+    listed = api.get("/api/v1/hr/applicants/").json()["data"]
+    row = next(item for item in listed if item["email"] == "akosua@example.test")
+    assert row["has_cv"] is True
+    screened = api.post(f"/api/v1/hr/applicants/{applicant.id}/status/", {"status": "screening"}, format="json")
+    assert screened.status_code == 200
+    hired = api.post(f"/api/v1/hr/applicants/{applicant.id}/hire/", {"hourly_rate": "18.00"}, format="json")
+    assert hired.status_code == 201
+    assert hired.json()["data"]["agency_employee_number"].startswith("SN-")

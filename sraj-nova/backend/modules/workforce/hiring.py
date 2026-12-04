@@ -103,7 +103,10 @@ def applicant_row(applicant: Applicant) -> dict:
         "first_name": applicant.first_name,
         "last_name": applicant.last_name,
         "phone": applicant.phone,
+        "email": applicant.email,
         "skill": applicant.skill,
+        "has_cv": bool(applicant.cv_filename),
+        "cv_filename": applicant.cv_filename,
         "status": applicant.status,
         "note": applicant.note,
         "is_demo": applicant.is_demo,
@@ -120,20 +123,39 @@ def applicant_row(applicant: Applicant) -> dict:
 
 
 @transaction.atomic
-def add_applicant(*, first_name, last_name, phone, skill, site_id, department_id, position_id, note=""):
+def add_applicant(*, first_name, last_name, phone, skill, site_id, department_id, position_id, note="", email="", cv=None):
     site, department, position = _placement(site_id, department_id, position_id)
+    address = _email(email) if email else ""
+    filename, content_type, data = cv if cv else ("", "", None)
+    if address and Applicant.objects.filter(
+        email=address,
+        position=position,
+        status__in=[ApplicantStatus.APPLIED, ApplicantStatus.SCREENING, ApplicantStatus.OFFERED],
+    ).exists():
+        raise HiringError("already_applied", "An open application for this job already uses that email.")
     applicant = Applicant.objects.create(
         first_name=_clean_name(first_name, "first name"),
         last_name=_clean_name(last_name, "last name"),
         phone=(phone or "").strip()[:40],
+        email=address,
         skill=(skill or position.required_skill or "").strip()[:80],
         site=site,
         department=department,
         position=position,
         note=(note or "").strip()[:240],
         status=ApplicantStatus.APPLIED,
+        cv_filename=filename,
+        cv_content_type=content_type,
+        cv_file=data,
     )
     return applicant
+
+
+def _email(value) -> str:
+    address = str(value or "").strip().lower()[:200]
+    if "@" not in address or address.startswith("@") or address.endswith("@") or " " in address:
+        raise HiringError("invalid_email", "Enter an email address.")
+    return address
 
 
 def set_applicant_status(applicant: Applicant, status: str) -> None:

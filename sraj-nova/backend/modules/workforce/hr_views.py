@@ -45,7 +45,7 @@ class ApplicantsView(APIView):
 
     def get(self, request):
         _agency(request.user)
-        applicants = Applicant.objects.select_related("site__client", "department", "position", "hired_employee")
+        applicants = Applicant.objects.defer("cv_file").select_related("site__client", "department", "position", "hired_employee")
         return ok([applicant_row(applicant) for applicant in applicants])
 
     def post(self, request):

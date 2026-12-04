@@ -151,8 +151,11 @@ type Applicant = {
   first_name: string;
   last_name: string;
   phone: string;
+  email: string;
   skill: string;
   status: string;
+  has_cv: boolean;
+  cv_filename: string;
   note: string;
   is_demo: boolean;
   site_name: string;
@@ -221,7 +224,8 @@ export function RecruitmentDesk({ applicants }: { applicants: Applicant[] }) {
               <div>
                 <h2 className="text-lg font-semibold">{applicant.first_name} {applicant.last_name}</h2>
                 <p className="text-sm text-[var(--muted)]">{applicant.position} · {applicant.department} · {applicant.site_name}</p>
-                <p className="mt-1 text-sm capitalize">{applicant.status}{applicant.is_demo ? " · sample application" : ""}{applicant.phone ? ` · ${applicant.phone}` : ""}</p>
+                <p className="mt-1 text-sm capitalize">{applicant.status}{applicant.is_demo ? " · sample application" : ""}{applicant.phone ? ` · ${applicant.phone}` : ""}{applicant.email ? ` · ${applicant.email}` : ""}</p>
+                {applicant.has_cv ? <a className="mt-1 inline-flex text-sm font-semibold text-[var(--blue)]" href={`/api/v1/hr/applicants/${applicant.id}/cv/`}>Download {applicant.cv_filename || "CV"}</a> : null}
                 {applicant.note ? <p className="mt-1 text-sm">{applicant.note}</p> : null}
                 {applicant.employee_number ? <p className="mt-1 text-sm">Staff number {applicant.employee_number}</p> : null}
               </div>

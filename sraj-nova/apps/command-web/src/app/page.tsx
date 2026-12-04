@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { LoginForm } from "@/components/login-form";
 import { Mark } from "@/components/mark";
 
@@ -25,6 +27,7 @@ export default function LoginPage() {
           <div className="panel mt-6 p-5">
             <LoginForm />
           </div>
+          <p className="mt-4 text-sm"><Link className="font-semibold text-[var(--blue)]" href="/apply">Applying for work? Register and upload a CV</Link></p>
           <ul className="mt-4 space-y-1 text-sm text-[var(--muted)]">
             <li>Owner, whole agency — nova.owner@sample.sraj.test</li>
             <li>Operations, floor and people — nova.ops@sample.sraj.test</li>
