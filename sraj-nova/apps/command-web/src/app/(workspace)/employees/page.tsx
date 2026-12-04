@@ -13,12 +13,22 @@ type Person = {
 };
 
 export default async function EmployeesPage() {
-  const result = await apiGet<Person[]>("/employees/");
+  const [result, me] = await Promise.all([
+    apiGet<Person[]>("/employees/"),
+    apiGet<{ role: string }>("/auth/me/"),
+  ]);
+  const agency = me.data?.role === "agency_owner" || me.data?.role === "agency_operations" || me.data?.role === "agency_finance";
   return (
     <>
-      <p className="text-sm font-semibold tracking-[0.16em] text-[var(--orange)]">PEOPLE</p>
-      <h1 className="display mt-1 text-4xl font-bold">Workforce</h1>
-      <p className="mt-1 text-sm text-[var(--muted)]">Open a person for the 360° record. Pay and restricted notes stay with the agency and the worker.</p>
+      <p className="text-sm font-semibold tracking-[0.16em] text-[var(--muted)]">PEOPLE</p>
+      <h1 className="display mt-1 text-4xl font-bold">People</h1>
+      <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">Open a person to see their plant, job, and pay rate. Pay stays with the agency and the worker.</p>
+      {agency ? (
+        <p className="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
+          <Link className="text-[var(--blue)]" href="/hr">Add a person</Link>
+          <Link className="text-[var(--blue)]" href="/recruitment">Review applications</Link>
+        </p>
+      ) : null}
       {result.status === 403 ? <p className="mt-3">{result.message}</p> : null}
       <div className="mt-4 grid gap-3 md:grid-cols-2">
         {(result.data ?? []).map((person) => (

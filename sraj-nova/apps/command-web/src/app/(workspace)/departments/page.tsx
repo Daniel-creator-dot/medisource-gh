@@ -53,9 +53,13 @@ export default async function DepartmentsPage() {
   }
   return (
     <>
-      <p className="text-sm font-semibold tracking-[0.14em] text-[var(--muted)]">CEMENT PLANT</p>
-      <h1 className="display mt-1 text-4xl font-bold">Departments</h1>
+      <p className="text-sm font-semibold tracking-[0.14em] text-[var(--muted)]">PLANTS</p>
+      <h1 className="display mt-1 text-4xl font-bold">Who is in each department</h1>
       <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">{board.as_of}. {board.note}</p>
+      <p className="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
+        <Link className="text-[var(--blue)]" href="/floor">Open the shift board</Link>
+        <Link className="text-[var(--blue)]" href="/deployment">Fill an open post</Link>
+      </p>
       <div className="mt-6 space-y-8">
         {board.plants.map((plant) => (
           <section key={`${plant.client_name}-${plant.site_name}`}>

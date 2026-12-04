@@ -1,6 +1,6 @@
+import { MoneyNav } from "@/components/money-nav";
 import { RebuildWorksheet } from "@/components/rebuild-worksheet";
 import { apiGet } from "@/lib/api";
-import Link from "next/link";
 
 type Finance = {
   week_start: string;
@@ -26,23 +26,25 @@ export default async function FinancePage() {
   const agency = me.data?.role === "agency_owner" || me.data?.role === "agency_operations" || me.data?.role === "agency_finance";
   return (
     <>
-      <p className="text-sm font-semibold tracking-[0.16em] text-[var(--orange)]">FUNDING</p>
-      <h1 className="display mt-1 text-4xl font-bold">Financial control center</h1>
+      <p className="text-sm font-semibold tracking-[0.16em] text-[var(--muted)]">MONEY</p>
+      <h1 className="display mt-1 text-4xl font-bold">This week</h1>
       {result.status === 403 || !data ? (
-        <p className="mt-3">{result.message || "This account cannot open the financial control center."}</p>
+        <p className="mt-3">{result.message || "This account cannot open money."}</p>
       ) : (
         <>
-          <p className="mt-2 text-sm text-[var(--muted)]">Week starting {data.week_start}. {data.basis}</p>
+          <MoneyNav current="week" books={agency} />
+          <p className="mt-4 max-w-3xl text-sm text-[var(--muted)]">Week starting {data.week_start}. Clients are billed the stored wage cost plus the agency fee. Net pay, PAYE, and pension are not in this figure.</p>
           <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <article className="metric"><p className="text-sm text-[var(--muted)]">Weekly gross wages</p><strong>{data.currency} {data.weekly_gross_payroll}</strong></article>
-            <article className="metric"><p className="text-sm text-[var(--muted)]">Agency management fee</p><strong>{data.currency} {data.agency_fee}</strong></article>
-            <article className="metric alert"><p className="text-sm text-[var(--muted)]">Outstanding invoices</p><strong>{data.currency} {data.outstanding_invoices}</strong></article>
-            {data.cash_available ? <article className="metric"><p className="text-sm text-[var(--muted)]">Recorded cash</p><strong>{data.currency} {data.cash_available}</strong></article> : null}
-            {data.cash_after_payroll ? <article className="metric"><p className="text-sm text-[var(--muted)]">Cash after gross wages</p><strong>{data.currency} {data.cash_after_payroll}</strong></article> : null}
-            <article className="panel p-4"><p className="text-sm text-[var(--muted)]">Net pay and statutory liabilities</p><p className="mt-2 text-sm">Not calculated. A qualified Ghana payroll review is required before those amounts exist.</p></article>
+            <article className="metric alert"><p className="text-sm text-[var(--muted)]">Clients owe</p><strong>{data.currency} {data.outstanding_invoices}</strong><p className="mt-2 text-sm text-[var(--muted)]">Invoices not yet received in the books.</p></article>
+            <article className="metric"><p className="text-sm text-[var(--muted)]">Gross wages</p><strong>{data.currency} {data.weekly_gross_payroll}</strong><p className="mt-2 text-sm text-[var(--muted)]">Scheduled hours times each stored rate.</p></article>
+            <article className="metric"><p className="text-sm text-[var(--muted)]">Agency fee</p><strong>{data.currency} {data.agency_fee}</strong><p className="mt-2 text-sm text-[var(--muted)]">The contract fee on that wage cost. This is not profit.</p></article>
+            {data.cash_available ? <article className="metric"><p className="text-sm text-[var(--muted)]">Cash in the books</p><strong>{data.currency} {data.cash_available}</strong><p className="mt-2 text-sm text-[var(--muted)]">Ledger balance. No bank feed.</p></article> : null}
+            {data.cash_after_payroll ? <article className="metric"><p className="text-sm text-[var(--muted)]">Cash if gross wages were paid</p><strong>{data.currency} {data.cash_after_payroll}</strong><p className="mt-2 text-sm text-[var(--muted)]">A comparison only. Wages have not been paid out.</p></article> : null}
+            <article className="panel p-4"><p className="text-sm text-[var(--muted)]">Take-home pay</p><p className="mt-2 text-sm">Not calculated. PAYE, SSNIT, and tier 2 are not stored, so there is no net pay.</p></article>
           </section>
           {data.cash_note ? <p className="mt-4 text-sm">{data.cash_note}</p> : null}
-          <div className="sheet mt-4">
+          <h2 className="mt-6 text-lg font-semibold">Invoices this week</h2>
+          <div className="sheet mt-3">
             <table className="min-w-full text-left text-sm">
               <thead className="border-b border-[var(--line)] text-[var(--muted)]">
                 <tr>
@@ -67,8 +69,8 @@ export default async function FinancePage() {
             </table>
           </div>
           <section className="panel mt-4 p-4">
-            <h2 className="display text-2xl font-bold">Labor cost by factory site</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">Scheduled hours this week times each worker&apos;s stored hourly rate. This is the employment cost behind the client invoice, split by site.</p>
+            <h2 className="text-lg font-semibold">Wage cost by plant</h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">The same gross wages, split by site. This is the cost inside the client invoice.</p>
             <div className="mt-4 space-y-3">
               {(data.sites ?? []).map((site) => {
                 const peak = Math.max(...(data.sites ?? []).map((item) => Number(item.labor_cost)), 1);
@@ -84,7 +86,6 @@ export default async function FinancePage() {
               })}
             </div>
           </section>
-          {agency ? <p className="mt-4 text-sm"><Link className="font-semibold underline" href="/accounting">Open the books</Link></p> : null}
           {agency ? <RebuildWorksheet /> : null}
         </>
       )}

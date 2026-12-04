@@ -5,26 +5,21 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 const pages = [
-  ["command", "/command"],
-  ["action", "/work"],
-  ["floor", "/floor"],
+  ["today", "/command"],
+  ["task", "/work"],
+  ["shift", "/floor"],
+  ["plant", "/departments"],
   ["department", "/departments"],
-  ["coverage", "/deployment"],
+  ["post", "/deployment"],
   ["people", "/employees"],
-  ["employee", "/employees"],
-  ["finance", "/finance"],
-  ["book", "/accounting"],
+  ["hire", "/recruitment"],
+  ["money", "/finance"],
   ["invoice", "/finance"],
+  ["book", "/accounting"],
   ["client", "/clients"],
-  ["agency", "/agency"],
-  ["access", "/access"],
-  ["role", "/access"],
   ["setting", "/settings"],
-  ["hr", "/hr"],
-  ["staff", "/hr"],
-  ["recruit", "/recruitment"],
+  ["role", "/access"],
   ["tax", "/settings/tax"],
-  ["record", "/me"],
 ] as const;
 
 export function WorkspaceSearch() {
@@ -43,7 +38,7 @@ export function WorkspaceSearch() {
     >
       <Search aria-hidden="true" size={16} />
       <label className="sr-only" htmlFor="workspace-search">Search pages</label>
-      <input id="workspace-search" placeholder="Search pages" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <input id="workspace-search" placeholder="Today, plants, people, money" value={query} onChange={(event) => setQuery(event.target.value)} />
     </form>
   );
 }

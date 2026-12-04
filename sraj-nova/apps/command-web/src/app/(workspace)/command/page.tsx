@@ -143,10 +143,36 @@ export default async function CommandPage() {
           <p className="mt-1 text-sm text-[var(--muted)]">{data.active_workforce} active · {data.deployed_workers} deployed · {data.scheduled_today} scheduled today</p>
         </div>
         <div className="flex gap-2">
-          <Link href="/departments" className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-[var(--blue)] shadow-[var(--shadow)]">Departments</Link>
-          <Link href="/work" className="rounded-full bg-[var(--blue)] px-4 py-2 text-sm font-semibold text-white">Do the work</Link>
+          <Link href="/departments" className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-[var(--blue)] shadow-[var(--shadow)]">Plants</Link>
+          <Link href="/work" className="rounded-full bg-[var(--blue)] px-4 py-2 text-sm font-semibold text-white">Open tasks</Link>
         </div>
       </header>
+      <section className="start">
+        <h2 className="text-lg font-semibold">Start here</h2>
+        <ol>
+          <li>
+            <Link href="/floor">
+              <span>STEP 1</span>
+              <strong>See who is on shift</strong>
+              <em>{data.on_duty} on duty · {data.late} late · {data.absent} absent</em>
+            </Link>
+          </li>
+          <li>
+            <Link href="/deployment">
+              <span>STEP 2</span>
+              <strong>Fill open posts</strong>
+              <em>{data.unfilled_shifts} open today · {data.pending_staffing_requests} requests waiting</em>
+            </Link>
+          </li>
+          <li>
+            <Link href="/finance">
+              <span>STEP 3</span>
+              <strong>See what clients owe</strong>
+              <em>{data.finance.outstanding_invoices ? `GHS ${data.finance.outstanding_invoices} still outstanding` : "Open money"}</em>
+            </Link>
+          </li>
+        </ol>
+      </section>
       <section className="pulse mb-4">
         {pulse.map((item) => (
           <Link key={item.label} href={item.href}>

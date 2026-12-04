@@ -8,10 +8,12 @@ export default function LoginPage() {
         <div className="hero-grid absolute inset-0" />
         <div className="relative">
           <Mark light />
-          <p className="display mt-10 max-w-xl text-5xl font-bold leading-none sm:text-6xl">The factory floor, the wages, and the client invoice in one board.</p>
-          <p className="mt-4 max-w-md text-white/75">
-            SRAJ NOVA places workers in a cement plant and keeps a roster for each department. This sign-in uses demonstration accounts.
-          </p>
+          <p className="display mt-10 max-w-xl text-5xl font-bold leading-none sm:text-6xl">See the shift. Bill the client. Keep the books.</p>
+          <ol className="relative mt-6 max-w-md space-y-2 text-white/80">
+            <li>1. Today shows who is on shift and which posts are open.</li>
+            <li>2. People is the roster, hiring, and each worker&apos;s record.</li>
+            <li>3. Money is this week&apos;s invoice and the posted ledger.</li>
+          </ol>
         </div>
         <p className="relative mt-10 text-sm text-white/55">GHS · Africa/Accra · Sample data</p>
       </section>
@@ -19,9 +21,17 @@ export default function LoginPage() {
         <div className="mx-auto w-full max-w-md">
           <p className="text-sm font-semibold tracking-[0.16em] text-[var(--orange)]">LIVE WORKSPACE</p>
           <h1 className="display mt-2 text-4xl font-bold">Sign in</h1>
+          <p className="mt-2 text-sm text-[var(--muted)]">The form is filled with the agency owner. The same demonstration password works for every sample account below.</p>
           <div className="panel mt-6 p-5">
             <LoginForm />
           </div>
+          <ul className="mt-4 space-y-1 text-sm text-[var(--muted)]">
+            <li>Owner, whole agency — nova.owner@sample.sraj.test</li>
+            <li>Operations, floor and people — nova.ops@sample.sraj.test</li>
+            <li>Finance, wages and books — nova.finance@sample.sraj.test</li>
+            <li>One client plant — client.ashanti@sample.sraj.test</li>
+            <li>One worker — worker.ama@sample.sraj.test</li>
+          </ul>
         </div>
       </section>
     </main>
