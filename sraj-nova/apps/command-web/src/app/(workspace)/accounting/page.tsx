@@ -83,6 +83,8 @@ export default async function AccountingPage() {
       </header>
       <div className="intuit-reports">
         <nav className="intuit-index" aria-label="Reports">
+          <a href="/accounting/ledger">Account ledgers</a>
+          <a href="/procurement">Procurement</a>
           <a href="#profit-and-loss">Profit and loss</a>
           <a href="#balance-sheet">Balance sheet</a>
           <a href="#aging">Accounts receivable aging</a>
@@ -178,7 +180,7 @@ export default async function AccountingPage() {
               <tbody>
                 {books.accounts.map((account) => (
                   <tr key={account.code}>
-                    <td>{account.name}</td>
+                    <td><a href={`/accounting/ledger#${account.code}`}>{account.code} {account.name}</a></td>
                     <td className="capitalize">{account.account_type}</td>
                     <td className="num">{balanceFor[account.code] ?? "0.00"}</td>
                   </tr>

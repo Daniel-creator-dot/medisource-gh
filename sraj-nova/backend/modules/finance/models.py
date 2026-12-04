@@ -95,6 +95,43 @@ class JournalLine(UUIDModel):
         ]
 
 
+class Supplier(UUIDModel):
+    name = models.CharField(max_length=160, unique=True)
+    note = models.CharField(max_length=240, blank=True)
+
+
+class PurchaseOrder(UUIDModel):
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="orders")
+    reference = models.CharField(max_length=80, unique=True)
+    ordered_on = models.DateField()
+    status = models.CharField(max_length=16, default="draft")
+    note = models.CharField(max_length=240, blank=True)
+
+
+class PurchaseLine(UUIDModel):
+    order = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="lines")
+    description = models.CharField(max_length=160)
+    quantity = models.DecimalField(max_digits=12, decimal_places=2)
+    unit_price = models.DecimalField(max_digits=12, decimal_places=2)
+
+
+class SupplierBill(UUIDModel):
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="bills")
+    order = models.OneToOneField(PurchaseOrder, on_delete=models.PROTECT, related_name="bill")
+    reference = models.CharField(max_length=80, unique=True)
+    bill_date = models.DateField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    journal = models.OneToOneField(JournalEntry, on_delete=models.PROTECT, related_name="supplier_bill")
+
+
+class SupplierPayment(UUIDModel):
+    bill = models.ForeignKey(SupplierBill, on_delete=models.PROTECT, related_name="payments")
+    journal = models.OneToOneField(JournalEntry, on_delete=models.PROTECT, related_name="supplier_payment")
+    paid_on = models.DateField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    reference = models.CharField(max_length=80, unique=True)
+
+
 class ClientReceipt(UUIDModel):
     client = models.ForeignKey("organization.Client", on_delete=models.PROTECT, related_name="receipts")
     invoice = models.ForeignKey(ClientInvoice, on_delete=models.PROTECT, related_name="receipts")

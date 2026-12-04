@@ -55,6 +55,8 @@ export default async function FinancePage() {
       {agency ? (
         <div className="intuit-create">
           <span className="intuit-action"><RebuildWorksheet /></span>
+          <Link href="/accounting/ledger">Account ledgers</Link>
+          <Link href="/procurement">Procurement</Link>
           <Link href="/accounting#receive-payment">Receive payment</Link>
           <Link href="/accounting#profit-and-loss">Profit and loss</Link>
           <Link href="/accounting#accounts">Chart of accounts</Link>

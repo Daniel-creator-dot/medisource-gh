@@ -23,12 +23,15 @@ CHART = (
     ("2000", "Wages payable", "liability"),
     ("3000", "Opening equity", "equity"),
     ("4000", "Agency fee revenue", "income"),
+    ("2100", "Accounts payable", "liability"),
+    ("5000", "Purchases", "expense"),
 )
 GROUPS = (
     ("AS", "Assets", "asset"),
     ("LI", "Liabilities", "liability"),
     ("EQ", "Equity", "equity"),
     ("IN", "Income", "income"),
+    ("EX", "Expenses", "expense"),
 )
 OPENING_MEMO = "Sample opening cash balance"
 
@@ -118,7 +121,7 @@ def cash_balance():
 
 
 @transaction.atomic
-def _save_entry(*, entry_date, memo: str, lines: list[dict], invoice=None, reverses=None) -> JournalEntry:
+def _save_entry(*, entry_date, memo: str, lines: list[dict], invoice=None, reverses=None, is_demo: bool = True) -> JournalEntry:
     debits = sum((money(row["debit"]) for row in lines), Decimal("0.00"))
     credits = sum((money(row["credit"]) for row in lines), Decimal("0.00"))
     if debits != credits or debits <= 0:
@@ -131,7 +134,7 @@ def _save_entry(*, entry_date, memo: str, lines: list[dict], invoice=None, rever
         reverses=reverses,
         period=period,
         status=JournalStatus.POSTED,
-        is_demo=True,
+        is_demo=is_demo,
     )
     for row in lines:
         JournalLine.objects.create(
@@ -355,7 +358,7 @@ def ledger_position() -> dict:
         "expenses": money_str(totals["expense"]),
         "recognized_fee_revenue": fee,
         "operating_profit": None,
-        "operating_profit_reason": "No expense account has been posted, so fee revenue is not operating profit.",
+        "operating_profit_reason": "Net income is not calculated. Wage cost stays in wages payable, and a purchase is not profit.",
         "trial_balance_balanced": sheet["balanced"],
     }
 
@@ -453,4 +456,49 @@ def books_snapshot() -> dict:
             for receipt in ClientReceipt.objects.select_related("client").order_by("-received_on")
         ],
         "note": "Receipts and journals are demonstration book entries. They are not a bank or mobile-money settlement.",
+    }
+
+
+def account_ledgers() -> dict:
+    """Posted lines for every account, with a running balance on the normal side."""
+    ensure_chart()
+    credit_normal = {"liability", "equity", "income"}
+    grouped: dict = {}
+    posted = (
+        JournalLine.objects.filter(entry__status=JournalStatus.POSTED)
+        .select_related("entry", "account")
+        .order_by("entry__entry_date", "entry__created_at", "created_at")
+    )
+    for line in posted:
+        grouped.setdefault(line.account_id, []).append(line)
+    accounts = []
+    for account in Account.objects.order_by("code"):
+        running = Decimal("0.00")
+        rows = []
+        for line in grouped.get(account.id, []):
+            if account.account_type in credit_normal:
+                running = money(running + line.credit - line.debit)
+            else:
+                running = money(running + line.debit - line.credit)
+            rows.append(
+                {
+                    "date": line.entry.entry_date.isoformat(),
+                    "memo": line.entry.memo,
+                    "debit": money_str(line.debit),
+                    "credit": money_str(line.credit),
+                    "balance": money_str(running),
+                }
+            )
+        accounts.append(
+            {
+                "code": account.code,
+                "name": account.name,
+                "account_type": account.account_type,
+                "balance": rows[-1]["balance"] if rows else "0.00",
+                "lines": rows,
+            }
+        )
+    return {
+        "accounts": accounts,
+        "basis": "Posted journal lines only. The balance runs on the normal side of the account.",
     }
