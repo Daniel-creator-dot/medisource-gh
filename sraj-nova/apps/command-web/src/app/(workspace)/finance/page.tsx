@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { MoneyNav } from "@/components/money-nav";
 import { RebuildWorksheet } from "@/components/rebuild-worksheet";
 import { apiGet } from "@/lib/api";
@@ -8,87 +10,125 @@ type Finance = {
   weekly_gross_payroll: string;
   agency_fee: string;
   outstanding_invoices: string;
-  estimated_net_payroll: string | null;
-  statutory_liabilities: string | null;
-  basis: string;
   cash_available?: string;
-  cash_after_payroll?: string;
   cash_note?: string;
   invoices: { client_name: string; employment_cost: string; agency_fee: string; total: string; outstanding: string; status: string; is_demo: boolean }[];
-  sites?: { client_name: string; site_name: string; city: string; hours: string; labor_cost: string; filled_shifts: number }[];
+};
+
+type Position = {
+  income: string;
+  expenses: string;
+  recognized_fee_revenue: string;
+  operating_profit_reason: string;
 };
 
 type Me = { role: string };
 
 export default async function FinancePage() {
-  const [result, me] = await Promise.all([apiGet<Finance>("/finance/"), apiGet<Me>("/auth/me/")]);
+  const [result, me, positionResult] = await Promise.all([
+    apiGet<Finance>("/finance/"),
+    apiGet<Me>("/auth/me/"),
+    apiGet<Position>("/accounting/position/"),
+  ]);
   const data = result.data;
   const agency = me.data?.role === "agency_owner" || me.data?.role === "agency_operations" || me.data?.role === "agency_finance";
+  const position = positionResult.data;
+  if (result.status === 403 || !data) {
+    return (
+      <div className="intuit">
+        <h1>Accounting</h1>
+        <p className="mt-3">{result.message || "This account cannot open accounting."}</p>
+      </div>
+    );
+  }
+  const open = data.invoices.filter((invoice) => Number(invoice.outstanding) > 0);
   return (
-    <>
-      <p className="text-sm font-semibold tracking-[0.16em] text-[var(--muted)]">MONEY</p>
-      <h1 className="display mt-1 text-4xl font-bold">This week</h1>
-      {result.status === 403 || !data ? (
-        <p className="mt-3">{result.message || "This account cannot open money."}</p>
-      ) : (
-        <>
-          <MoneyNav current="week" books={agency} />
-          <p className="mt-4 max-w-3xl text-sm text-[var(--muted)]">Week starting {data.week_start}. Clients are billed the stored wage cost plus the agency fee. Net pay, PAYE, and pension are not in this figure.</p>
-          <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <article className="metric alert"><p className="text-sm text-[var(--muted)]">Clients owe</p><strong>{data.currency} {data.outstanding_invoices}</strong><p className="mt-2 text-sm text-[var(--muted)]">Invoices not yet received in the books.</p></article>
-            <article className="metric"><p className="text-sm text-[var(--muted)]">Gross wages</p><strong>{data.currency} {data.weekly_gross_payroll}</strong><p className="mt-2 text-sm text-[var(--muted)]">Scheduled hours times each stored rate.</p></article>
-            <article className="metric"><p className="text-sm text-[var(--muted)]">Agency fee</p><strong>{data.currency} {data.agency_fee}</strong><p className="mt-2 text-sm text-[var(--muted)]">The contract fee on that wage cost. This is not profit.</p></article>
-            {data.cash_available ? <article className="metric"><p className="text-sm text-[var(--muted)]">Cash in the books</p><strong>{data.currency} {data.cash_available}</strong><p className="mt-2 text-sm text-[var(--muted)]">Ledger balance. No bank feed.</p></article> : null}
-            {data.cash_after_payroll ? <article className="metric"><p className="text-sm text-[var(--muted)]">Cash if gross wages were paid</p><strong>{data.currency} {data.cash_after_payroll}</strong><p className="mt-2 text-sm text-[var(--muted)]">A comparison only. Wages have not been paid out.</p></article> : null}
-            <article className="panel p-4"><p className="text-sm text-[var(--muted)]">Take-home pay</p><p className="mt-2 text-sm">Not calculated. PAYE, SSNIT, and tier 2 are not stored, so there is no net pay.</p></article>
-          </section>
-          {data.cash_note ? <p className="mt-4 text-sm">{data.cash_note}</p> : null}
-          <h2 className="mt-6 text-lg font-semibold">Invoices this week</h2>
-          <div className="sheet mt-3">
-            <table className="min-w-full text-left text-sm">
-              <thead className="border-b border-[var(--line)] text-[var(--muted)]">
+    <div className="intuit">
+      <header className="intuit-top">
+        <div>
+          <p className="intuit-kicker">Accounting</p>
+          <h1 className="mt-1">Business at a glance</h1>
+          <p className="mt-1 text-sm text-[var(--intuit-muted)]">Week starting {data.week_start}. Figures come from stored invoices and posted journals.</p>
+        </div>
+        <MoneyNav current="home" books={agency} />
+      </header>
+      {agency ? (
+        <div className="intuit-create">
+          <span className="intuit-action"><RebuildWorksheet /></span>
+          <Link href="/accounting#receive-payment">Receive payment</Link>
+          <Link href="/accounting#profit-and-loss">Profit and loss</Link>
+          <Link href="/accounting#accounts">Chart of accounts</Link>
+        </div>
+      ) : null}
+      <div className="intuit-grid">
+        <div className="space-y-4">
+          <section className="intuit-card">
+            <h2>Get paid</h2>
+            <p className="intuit-amount">{data.currency} {data.outstanding_invoices}</p>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">{open.length} open invoice{open.length === 1 ? "" : "s"} this week. A zero balance is paid in the books.</p>
+            <table className="mt-3">
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 font-medium">Client</th>
-                  <th className="px-3 py-2 font-medium">Employment cost</th>
-                  <th className="px-3 py-2 font-medium">Agency fee</th>
-                  <th className="px-3 py-2 font-medium">Invoice total</th>
-                  <th className="px-3 py-2 font-medium">Still outstanding</th>
+                  <th>Customer</th>
+                  <th>Status</th>
+                  <th className="num">Total</th>
+                  <th className="num">Balance</th>
                 </tr>
               </thead>
               <tbody>
-                {data.invoices.map((invoice) => (
-                  <tr key={invoice.client_name} className="border-b border-[var(--line)]">
-                    <td className="px-3 py-2">{invoice.client_name}{invoice.is_demo ? " · sample" : ""}</td>
-                    <td className="px-3 py-2">{invoice.employment_cost}</td>
-                    <td className="px-3 py-2">{invoice.agency_fee}</td>
-                    <td className="px-3 py-2">{invoice.total}</td>
-                    <td className="px-3 py-2">{invoice.outstanding}</td>
-                  </tr>
-                ))}
+                {data.invoices.length === 0 ? (
+                  <tr><td colSpan={4}>No invoice is stored for this week.</td></tr>
+                ) : data.invoices.map((invoice) => {
+                  const paid = Number(invoice.outstanding) <= 0;
+                  return (
+                    <tr key={invoice.client_name}>
+                      <td>{invoice.client_name}{invoice.is_demo ? " · sample" : ""}</td>
+                      <td><span className={paid ? "chip paid" : "chip open"}>{paid ? "Paid" : "Open"}</span></td>
+                      <td className="num">{invoice.total}</td>
+                      <td className="num">{invoice.outstanding}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-          </div>
-          <section className="panel mt-4 p-4">
-            <h2 className="text-lg font-semibold">Wage cost by plant</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">The same gross wages, split by site. This is the cost inside the client invoice.</p>
-            <div className="mt-4 space-y-3">
-              {(data.sites ?? []).map((site) => {
-                const peak = Math.max(...(data.sites ?? []).map((item) => Number(item.labor_cost)), 1);
-                return (
-                  <article key={`${site.client_name}-${site.site_name}`}>
-                    <div className="flex flex-wrap items-end justify-between gap-2 text-sm">
-                      <p><span className="font-semibold">{site.site_name}</span> · {site.city}<br /><span className="text-[var(--muted)]">{site.client_name} · {site.filled_shifts} filled shifts · {site.hours} h</span></p>
-                      <p className="display text-3xl font-bold">{data.currency} {site.labor_cost}</p>
-                    </div>
-                    <div className="bar mt-2" aria-hidden="true"><i style={{ width: `${(Number(site.labor_cost) / peak) * 100}%` }} /></div>
-                  </article>
-                );
-              })}
-            </div>
           </section>
-          {agency ? <RebuildWorksheet /> : null}
-        </>
-      )}
-    </>
+          <section className="intuit-card">
+            <h2>Needs attention</h2>
+            <ul className="mt-3 space-y-2 text-sm">
+              <li className="rounded-md bg-[#f4f5f8] px-3 py-2">{open.length} customer{open.length === 1 ? "" : "s"} still {open.length === 1 ? "owes" : "owe"} a balance.</li>
+              <li className="rounded-md bg-[#f4f5f8] px-3 py-2">Take-home pay is not calculated. PAYE, SSNIT, and tier 2 are not stored.</li>
+              <li className="rounded-md bg-[#f4f5f8] px-3 py-2">Gross wages this week are {data.currency} {data.weekly_gross_payroll}. They are not an expense until a wage payment is posted.</li>
+            </ul>
+          </section>
+        </div>
+        <div className="space-y-4">
+          <section className="intuit-card">
+            <h2>Cash</h2>
+            <p className="intuit-amount">{data.cash_available ? `${data.currency} ${data.cash_available}` : "Not in this sign-in"}</p>
+            <p className="mt-2 text-sm text-[var(--intuit-muted)]">Manual book balance. No bank or card is connected, so this is not a downloaded bank balance.</p>
+            {data.cash_note ? <p className="mt-2 text-sm">{data.cash_note}</p> : null}
+          </section>
+          <section className="intuit-card">
+            <h2>Profit and loss</h2>
+            {position ? (
+              <>
+                <dl className="mt-3 space-y-2 text-sm">
+                  <div className="flex justify-between gap-3"><dt>Income</dt><dd className="num">{data.currency} {position.income}</dd></div>
+                  <div className="flex justify-between gap-3 text-[var(--intuit-muted)]"><dt>Fee revenue</dt><dd className="num">{position.recognized_fee_revenue}</dd></div>
+                  <div className="flex justify-between gap-3"><dt>Expenses</dt><dd className="num">{data.currency} {position.expenses}</dd></div>
+                  <div className="flex justify-between gap-3 border-t border-[#eceef1] pt-2 font-semibold"><dt>Net income</dt><dd>Not calculated</dd></div>
+                </dl>
+                <p className="mt-2 text-sm text-[var(--intuit-muted)]">{position.operating_profit_reason}</p>
+                <Link className="mt-3 inline-flex text-sm font-semibold text-[#0e7a12]" href="/accounting#profit-and-loss">View the full report</Link>
+              </>
+            ) : (
+              <>
+                <p className="mt-3 text-sm">Fee billed this week {data.currency} {data.agency_fee}. The posted profit and loss stays with the agency books.</p>
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
   );
 }

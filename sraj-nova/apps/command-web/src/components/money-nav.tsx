@@ -1,10 +1,10 @@
 import Link from "next/link";
 
-export function MoneyNav({ current, books }: { current: "week" | "books"; books: boolean }) {
+export function MoneyNav({ current, books }: { current: "home" | "reports"; books: boolean }) {
   return (
-    <nav className="section-nav" aria-label="Money">
-      <Link href="/finance" data-active={current === "week" ? "true" : "false"}>This week</Link>
-      {books ? <Link href="/accounting" data-active={current === "books" ? "true" : "false"}>Books</Link> : null}
+    <nav className="intuit-nav" aria-label="Accounting">
+      <Link href="/finance" data-active={current === "home" ? "true" : "false"}>Business at a glance</Link>
+      {books ? <Link href="/accounting" data-active={current === "reports" ? "true" : "false"}>Reports</Link> : null}
     </nav>
   );
 }

@@ -29,7 +29,7 @@ export function RebuildWorksheet() {
   }
 
   return (
-    <div className="mt-4">
+    <div>
       <button type="button" onClick={rebuild} disabled={pending} className="rounded-full bg-[#0b1f33] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
         {pending ? "Rebuilding…" : "Rebuild this week's worksheet"}
       </button>

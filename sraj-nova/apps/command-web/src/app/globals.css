@@ -89,6 +89,143 @@ body {
   color: white;
 }
 
+.intuit {
+  --intuit: #2ca01c;
+  --intuit-ink: #393a3d;
+  --intuit-muted: #6b6c72;
+  --intuit-line: #d4d7dc;
+  color: var(--intuit-ink);
+}
+
+.intuit h1,
+.intuit h2,
+.intuit h3 {
+  font-family: var(--font-sans), "Segoe UI", sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.intuit h1 { font-size: 1.75rem; font-weight: 700; }
+
+.intuit-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.intuit-kicker {
+  color: var(--intuit);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.intuit-nav {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.intuit-nav a {
+  border-radius: 4px;
+  padding: 0.4rem 0.75rem;
+  color: var(--intuit-muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.intuit-nav a[data-active="true"] {
+  background: #e7f6e4;
+  color: #0e7a12;
+}
+
+.intuit-create {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.intuit-create a,
+.intuit-action button {
+  border-radius: 4px;
+  background: var(--intuit);
+  padding: 0.45rem 0.8rem;
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.intuit-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 0.7fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.intuit-card {
+  border: 1px solid var(--intuit-line);
+  border-radius: 8px;
+  background: white;
+  padding: 1rem 1.1rem 1.1rem;
+}
+
+.intuit-card h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.intuit-amount {
+  margin-top: 0.35rem;
+  font-size: 1.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.intuit table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.intuit th { color: var(--intuit-muted); font-size: 0.75rem; font-weight: 650; text-align: left; }
+.intuit td, .intuit th { padding: 0.45rem 0.35rem; border-bottom: 1px solid #eceef1; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.chip {
+  display: inline-flex;
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.chip.open { background: #fff4e5; color: #b25e09; }
+.chip.paid { background: #e7f6e4; color: #0e7a12; }
+
+.intuit-reports {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.intuit-index {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.intuit-index a {
+  border-radius: 4px;
+  padding: 0.4rem 0.55rem;
+  font-size: 0.9rem;
+}
+
+.intuit-index a:hover { background: #f4f5f8; }
+
+[data-theme="dark"] .intuit { color: var(--ink); }
+[data-theme="dark"] .intuit-card { background: var(--card-solid); border-color: var(--line); }
+[data-theme="dark"] .intuit-nav a[data-active="true"] { background: rgba(44, 160, 28, 0.18); color: #b7ebc0; }
+
+@media (max-width: 900px) {
+  .intuit-grid, .intuit-reports { grid-template-columns: 1fr; }
+}
+
 .start {
   display: grid;
   gap: 0.75rem;

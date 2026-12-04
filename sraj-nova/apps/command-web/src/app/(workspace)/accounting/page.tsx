@@ -16,37 +16,42 @@ type Books = {
   receipts: { reference: string; client_name: string; amount: string; received_on: string }[];
 };
 
+type Line = { code: string; name: string; balance: string };
 type Position = {
   basis: string;
   assets: string;
   liabilities: string;
   equity: string;
-  recognized_fee_revenue: string;
+  income: string;
   expenses: string;
-  operating_profit: null;
   operating_profit_reason: string;
-  sections: Record<string, { code: string; name: string; balance: string }[]>;
+  sections: Record<string, Line[]>;
 };
 
 const buckets = ["current", "8 to 30 days", "over 30 days"] as const;
-const bucketLabel: Record<(typeof buckets)[number], string> = {
-  current: "This week",
-  "8 to 30 days": "8 to 30 days",
-  "over 30 days": "Over 30 days",
-};
-
-const accountOrder = ["asset", "liability", "equity", "income", "expense"] as const;
-const accountLabel: Record<string, string> = {
-  asset: "Assets",
-  liability: "Liabilities",
-  equity: "Equity",
-  income: "Income",
-  expense: "Expenses",
-};
 
 function cedis(rows: { outstanding: string }[]) {
-  const total = rows.reduce((sum, row) => sum + Number(row.outstanding), 0);
-  return total.toFixed(2);
+  return rows.reduce((sum, row) => sum + Number(row.outstanding), 0).toFixed(2);
+}
+
+function naturalBalance(row: { account_type: string; debit: string; credit: string }) {
+  const debit = Number(row.debit);
+  const credit = Number(row.credit);
+  const creditNormal = row.account_type === "liability" || row.account_type === "equity" || row.account_type === "income";
+  return (creditNormal ? credit - debit : debit - credit).toFixed(2);
+}
+
+function Lines({ rows, totalLabel, total }: { rows: Line[]; totalLabel: string; total: string }) {
+  return (
+    <table>
+      <tbody>
+        {rows.length === 0 ? <tr><td>Nothing posted</td><td className="num">0.00</td></tr> : rows.map((row) => (
+          <tr key={row.code}><td className="pl-4">{row.name}</td><td className="num">{row.balance}</td></tr>
+        ))}
+        <tr><td className="font-semibold">{totalLabel}</td><td className="num font-semibold">{total}</td></tr>
+      </tbody>
+    </table>
+  );
 }
 
 export default async function AccountingPage() {
@@ -56,155 +61,163 @@ export default async function AccountingPage() {
   ]);
   const books = result.data;
   const position = positionResult.data;
-  if (result.status === 403 || !books) {
+  if (result.status === 403 || !books || !position) {
     return (
-      <>
-        <h1 className="display text-4xl font-bold">Books</h1>
-        <p className="mt-3">{result.message || "The books are limited to agency staff."}</p>
-      </>
+      <div className="intuit">
+        <h1>Reports</h1>
+        <p className="mt-3">{result.message || positionResult.message || "The books are limited to agency staff."}</p>
+      </div>
     );
   }
+  const customers = [...new Set(books.aging.map((row) => row.client_name))];
+  const balanceFor = Object.fromEntries(books.trial_balance.rows.map((row) => [row.code, naturalBalance(row)]));
   return (
-    <>
-      <p className="text-sm font-semibold tracking-[0.14em] text-[var(--muted)]">MONEY</p>
-      <h1 className="display mt-1 text-4xl font-bold">Books</h1>
-      <MoneyNav current="books" books />
-      <p className="mt-4 max-w-3xl text-sm text-[var(--muted)]">{books.note} Fee revenue is posted. Wage cost is held as wages payable, not as an expense, so these books do not show a profit.</p>
-
-      <section className="mt-4 grid gap-3 lg:grid-cols-3">
-        <article className="panel p-4">
-          <h2 className="font-semibold">1. Bill the client</h2>
-          <p className="mt-2 text-sm text-[var(--muted)]">Debit accounts receivable for the invoice total. Credit wages payable for the wage cost. Credit agency fee revenue for the fee.</p>
-        </article>
-        <article className="panel p-4">
-          <h2 className="font-semibold">2. Record a receipt</h2>
-          <p className="mt-2 text-sm text-[var(--muted)]">Debit cash and credit accounts receivable. This updates the book balance. It does not move money at a bank.</p>
-        </article>
-        <article className="panel p-4">
-          <h2 className="font-semibold">3. Read the reports</h2>
-          <p className="mt-2 text-sm text-[var(--muted)]">Who owes you, then the trial balance. Profit, PAYE, and pension stay blank until those entries exist.</p>
-        </article>
-      </section>
-
-      {position ? (
-        <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <article className="metric"><p className="text-sm text-[var(--muted)]">Assets</p><strong>GHS {position.assets}</strong></article>
-          <article className="metric"><p className="text-sm text-[var(--muted)]">Liabilities</p><strong>GHS {position.liabilities}</strong><p className="mt-2 text-sm text-[var(--muted)]">Includes wages payable. Wages have not been paid out.</p></article>
-          <article className="metric"><p className="text-sm text-[var(--muted)]">Equity</p><strong>GHS {position.equity}</strong></article>
-          <article className="metric"><p className="text-sm text-[var(--muted)]">Fee revenue posted</p><strong>GHS {position.recognized_fee_revenue}</strong></article>
-          <article className="metric"><p className="text-sm text-[var(--muted)]">Expenses posted</p><strong>GHS {position.expenses}</strong></article>
-          <article className="panel p-4"><p className="text-sm text-[var(--muted)]">Operating profit</p><p className="mt-2 text-sm">{position.operating_profit_reason}</p></article>
-        </section>
-      ) : null}
-
-      <section className="panel mt-6 p-4">
-        <h2 className="text-lg font-semibold">Who owes you</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">Open invoices by age, counted from the week the invoice covers.</p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          {buckets.map((bucket) => {
-            const rows = books.aging.filter((row) => row.bucket === bucket);
-            return (
-              <article key={bucket} className="rounded-2xl bg-[var(--canvas)] px-3 py-3">
-                <p className="text-sm text-[var(--muted)]">{bucketLabel[bucket]}</p>
-                <p className="display text-2xl font-bold">GHS {cedis(rows)}</p>
-                <p className="text-sm text-[var(--muted)]">{rows.length} invoice{rows.length === 1 ? "" : "s"}</p>
-              </article>
-            );
-          })}
+    <div className="intuit">
+      <header className="intuit-top">
+        <div>
+          <p className="intuit-kicker">Accounting</p>
+          <h1 className="mt-1">Reports</h1>
+          <p className="mt-1 max-w-3xl text-sm text-[var(--intuit-muted)]">{books.note} {position.basis}</p>
         </div>
-        <div className="sheet mt-4">
-          <table className="min-w-full text-left text-sm">
-            <thead className="border-b border-[var(--line)] text-[var(--muted)]">
-              <tr><th className="px-3 py-2">Client</th><th className="px-3 py-2">Week</th><th className="px-3 py-2">Age</th><th className="px-3 py-2">Outstanding</th></tr>
-            </thead>
-            <tbody>
-              {books.aging.length === 0 ? (
-                <tr><td className="px-3 py-3" colSpan={4}>No client owes a balance on a stored invoice.</td></tr>
-              ) : books.aging.map((row) => (
-                <tr key={row.invoice_id} className="border-b border-[var(--line)]">
-                  <td className="px-3 py-2">{row.client_name}</td>
-                  <td className="px-3 py-2">{row.week_start}</td>
-                  <td className="px-3 py-2">{bucketLabel[row.bucket as (typeof buckets)[number]] ?? row.bucket}</td>
-                  <td className="px-3 py-2">GHS {row.outstanding}</td>
+        <MoneyNav current="reports" books />
+      </header>
+      <div className="intuit-reports">
+        <nav className="intuit-index" aria-label="Reports">
+          <a href="#profit-and-loss">Profit and loss</a>
+          <a href="#balance-sheet">Balance sheet</a>
+          <a href="#aging">Accounts receivable aging</a>
+          <a href="#trial-balance">Trial balance</a>
+          <a href="#accounts">Chart of accounts</a>
+          <a href="#receive-payment">Receive payment</a>
+          <a href="#accountant">Accountant tools</a>
+        </nav>
+        <div className="space-y-4">
+          <section id="profit-and-loss" className="intuit-card">
+            <h2>Profit and loss</h2>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">Posted journals only. Accrual basis. Wage cost is not in expenses.</p>
+            <h3 className="mt-4 text-sm font-semibold">Income</h3>
+            <Lines rows={position.sections.income ?? []} totalLabel="Total income" total={position.income} />
+            <h3 className="mt-4 text-sm font-semibold">Expenses</h3>
+            <Lines rows={position.sections.expense ?? []} totalLabel="Total expenses" total={position.expenses} />
+            <div className="mt-3 flex justify-between gap-3 border-t border-[#eceef1] pt-3 text-sm font-semibold">
+              <span>Net income</span>
+              <span>Not calculated</span>
+            </div>
+            <p className="mt-2 text-sm text-[var(--intuit-muted)]">{position.operating_profit_reason}</p>
+          </section>
+
+          <section id="balance-sheet" className="intuit-card">
+            <h2>Balance sheet</h2>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">Posted journals only.</p>
+            <h3 className="mt-4 text-sm font-semibold">Assets</h3>
+            <Lines rows={position.sections.asset ?? []} totalLabel="Total assets" total={position.assets} />
+            <h3 className="mt-4 text-sm font-semibold">Liabilities</h3>
+            <Lines rows={position.sections.liability ?? []} totalLabel="Total liabilities" total={position.liabilities} />
+            <h3 className="mt-4 text-sm font-semibold">Equity</h3>
+            <Lines rows={position.sections.equity ?? []} totalLabel="Total equity" total={position.equity} />
+          </section>
+
+          <section id="aging" className="intuit-card">
+            <h2>Accounts receivable aging</h2>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">Open balances counted from the week the invoice covers.</p>
+            <table className="mt-3">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th className="num">Current</th>
+                  <th className="num">8–30</th>
+                  <th className="num">Over 30</th>
+                  <th className="num">Total</th>
                 </tr>
+              </thead>
+              <tbody>
+                {customers.length === 0 ? (
+                  <tr><td colSpan={5}>No customer owes a balance.</td></tr>
+                ) : customers.map((name) => {
+                  const rows = books.aging.filter((row) => row.client_name === name);
+                  return (
+                    <tr key={name}>
+                      <td>{name}</td>
+                      {buckets.map((bucket) => <td key={bucket} className="num">{cedis(rows.filter((row) => row.bucket === bucket))}</td>)}
+                      <td className="num">{cedis(rows)}</td>
+                    </tr>
+                  );
+                })}
+                <tr>
+                  <td className="font-semibold">Total</td>
+                  {buckets.map((bucket) => <td key={bucket} className="num font-semibold">{cedis(books.aging.filter((row) => row.bucket === bucket))}</td>)}
+                  <td className="num font-semibold">{cedis(books.aging)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section id="trial-balance" className="intuit-card">
+            <h2>Trial balance</h2>
+            <p className="mt-1 text-sm">{books.trial_balance.balanced ? "Debits equal credits." : "The trial balance is out of balance."} Draft journals are left out.</p>
+            <table className="mt-3">
+              <thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+              <tbody>
+                {books.trial_balance.rows.map((row) => (
+                  <tr key={row.code}><td>{row.name}</td><td className="num">{row.debit}</td><td className="num">{row.credit}</td></tr>
+                ))}
+                <tr>
+                  <td className="font-semibold">Total</td>
+                  <td className="num font-semibold">{books.trial_balance.total_debit}</td>
+                  <td className="num font-semibold">{books.trial_balance.total_credit}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section id="accounts" className="intuit-card">
+            <h2>Chart of accounts</h2>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">Balance is the posted amount on the normal side of the account.</p>
+            <table className="mt-3">
+              <thead><tr><th>Name</th><th>Type</th><th className="num">Balance</th></tr></thead>
+              <tbody>
+                {books.accounts.map((account) => (
+                  <tr key={account.code}>
+                    <td>{account.name}</td>
+                    <td className="capitalize">{account.account_type}</td>
+                    <td className="num">{balanceFor[account.code] ?? "0.00"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section id="receive-payment" className="intuit-card">
+            <h2>Receive payment</h2>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">Apply book cash to an open invoice. This does not confirm a bank deposit.</p>
+            <div className="intuit-action mt-3"><RecordReceipt invoices={books.open_invoices} /></div>
+            <ul className="mt-4 space-y-1 text-sm">
+              {books.receipts.length === 0 ? <li className="text-[var(--intuit-muted)]">No payment is stored.</li> : books.receipts.map((receipt) => (
+                <li key={receipt.reference}>{receipt.received_on} · {receipt.client_name} · {receipt.reference} · GHS {receipt.amount}</li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+            </ul>
+          </section>
 
-      <section className="panel mt-6 p-4">
-        <h2 className="text-lg font-semibold">Record a receipt</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">Apply cash already in the books against an open invoice. The receipt does not confirm a bank or mobile-money payment.</p>
-        <div className="mt-3"><RecordReceipt invoices={books.open_invoices} /></div>
-        <ul className="mt-4 space-y-2 text-sm">
-          {books.receipts.length === 0 ? <li className="text-[var(--muted)]">No receipt is stored.</li> : books.receipts.map((receipt) => (
-            <li key={receipt.reference}>{receipt.received_on} · {receipt.reference} · {receipt.client_name} · GHS {receipt.amount}</li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="panel mt-6 p-4">
-        <h2 className="text-lg font-semibold">Trial balance</h2>
-        <p className="mt-1 text-sm">{books.trial_balance.balanced ? "Debits equal credits. The ledger is in balance." : "The trial balance is out of balance."} Posted journals only. Draft lines are left out.</p>
-        <div className="sheet mt-3">
-          <table className="min-w-full text-left text-sm">
-            <thead className="border-b border-[var(--line)] text-[var(--muted)]"><tr><th className="px-3 py-2">Account</th><th className="px-3 py-2">Debit</th><th className="px-3 py-2">Credit</th></tr></thead>
-            <tbody>
-              {books.trial_balance.rows.map((row) => (
-                <tr key={row.code} className="border-b border-[var(--line)]"><td className="px-3 py-2">{row.code} {row.name}</td><td className="px-3 py-2">{row.debit}</td><td className="px-3 py-2">{row.credit}</td></tr>
+          <section id="accountant" className="intuit-card">
+            <h2>Accountant tools</h2>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">Post this week’s invoices, write a balanced journal, or close the period. A posted entry is reversed by a new entry, not edited.</p>
+            <div className="intuit-action mt-3"><PostWeek /></div>
+            <ManualJournal accounts={books.accounts} />
+            <ul className="mt-4 space-y-3 text-sm">
+              {books.journals.map((entry) => (
+                <li key={entry.id} className="rounded-md bg-[#f4f5f8] px-3 py-2">
+                  <p className="font-medium">{entry.entry_date} · {entry.memo} · {entry.status}{entry.reversal ? " · reversal" : ""}{entry.reversed ? " · reversed" : ""}</p>
+                  <ul>{entry.lines.map((line) => <li key={`${entry.id}-${line.code}-${line.debit}-${line.credit}`}>{line.name}: debit {line.debit}, credit {line.credit}</li>)}</ul>
+                  <JournalActions entry={entry} />
+                </li>
               ))}
-              <tr><td className="px-3 py-2 font-semibold">Total</td><td className="px-3 py-2 font-semibold">{books.trial_balance.total_debit}</td><td className="px-3 py-2 font-semibold">{books.trial_balance.total_credit}</td></tr>
-            </tbody>
-          </table>
+            </ul>
+            <h3 className="mt-5 text-sm font-semibold">Close the books</h3>
+            <p className="mt-1 text-sm text-[var(--intuit-muted)]">Closing stops new posts. Posted lines stay as they are.</p>
+            <ul className="mt-3 space-y-2">{books.periods.map((period) => <PeriodControl key={period.id} period={period} />)}</ul>
+          </section>
         </div>
-      </section>
-
-      <section className="panel mt-6 p-4">
-        <h2 className="text-lg font-semibold">Chart of accounts</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">Five accounts. There is no expense account and no tax account, because those amounts are not stored.</p>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          {accountOrder.map((type) => {
-            const accounts = books.accounts.filter((account) => account.account_type === type);
-            if (accounts.length === 0) return null;
-            return (
-              <article key={type}>
-                <h3 className="text-sm font-semibold text-[var(--muted)]">{accountLabel[type]}</h3>
-                <ul className="mt-2 space-y-2 text-sm">
-                  {accounts.map((account) => (
-                    <li key={account.code} className="flex justify-between gap-3 rounded-xl bg-[var(--canvas)] px-3 py-2">
-                      <span>{account.name}</span>
-                      <span className="text-[var(--muted)]">{account.code}</span>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="panel mt-6 p-4">
-        <h2 className="text-lg font-semibold">Ledger entries</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">Post this week&apos;s invoices into the ledger, or write a balanced journal. A posted entry is not edited. Reversal writes a new entry.</p>
-        <div className="mt-3"><PostWeek /></div>
-        <ManualJournal accounts={books.accounts} />
-        <ul className="mt-4 space-y-3 text-sm">
-          {books.journals.map((entry) => (
-            <li key={entry.id} className="rounded-xl bg-[var(--canvas)] px-3 py-2">
-              <p className="font-medium">{entry.entry_date} · {entry.memo} · {entry.status}{entry.reversal ? " · reversal" : ""}{entry.reversed ? " · reversed" : ""}</p>
-              <ul>{entry.lines.map((line) => <li key={`${entry.id}-${line.code}-${line.debit}-${line.credit}`}>{line.code} {line.name}: debit {line.debit}, credit {line.credit}</li>)}</ul>
-              <JournalActions entry={entry} />
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="panel mt-6 p-4">
-        <h2 className="text-lg font-semibold">Close the period</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">Closing stops new posts. It does not change posted lines.</p>
-        <ul className="mt-3 space-y-2">{books.periods.map((period) => <PeriodControl key={period.id} period={period} />)}</ul>
-      </section>
-    </>
+      </div>
+    </div>
   );
 }

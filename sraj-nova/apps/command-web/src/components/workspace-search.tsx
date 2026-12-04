@@ -14,6 +14,8 @@ const pages = [
   ["people", "/employees"],
   ["hire", "/recruitment"],
   ["money", "/finance"],
+  ["account", "/finance"],
+  ["report", "/accounting"],
   ["invoice", "/finance"],
   ["book", "/accounting"],
   ["client", "/clients"],
