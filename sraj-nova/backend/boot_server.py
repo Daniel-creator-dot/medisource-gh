@@ -33,7 +33,7 @@ def _service_is_ready() -> bool:
     loader = MigrationLoader(connection)
     if not set(loader.graph.leaf_nodes()).issubset(loader.applied_migrations):
         return False
-    return Agency.objects.filter(legal_name="SRAJ NOVA Ltd", seeded_on=timezone.localdate()).exists()
+    return Agency.objects.filter(seeded_on=timezone.localdate()).exists()
 
 
 def prepare() -> None:

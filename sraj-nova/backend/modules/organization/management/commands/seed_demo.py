@@ -41,25 +41,27 @@ class Command(BaseCommand):
         if not settings.DEBUG and not settings.FORCE_SEED_DEMO:
             raise CommandError("Refusing to seed demonstration data while DEBUG is false.")
         today = timezone.localdate()
-        if Agency.objects.filter(legal_name="SRAJ NOVA Ltd", seeded_on=today).exists():
+        agency = Agency.objects.order_by("created_at").first()
+        if agency is not None and agency.seeded_on == today:
             self.stdout.write("Demonstration data is already loaded for today.")
             return
         with transaction.atomic():
             self._load()
-            Agency.objects.filter(legal_name="SRAJ NOVA Ltd").update(seeded_on=today)
+            agency = Agency.objects.order_by("created_at").first()
+            agency.seeded_on = today
+            agency.save(update_fields=["seeded_on", "updated_at"])
         self.stdout.write(self.style.WARNING(DEMO))
         self.stdout.write(f"Demonstration password: {PASSWORD}")
 
     def _load(self):
-        Agency.objects.update_or_create(
-            legal_name="SRAJ NOVA Ltd",
-            defaults={
-                "trading_name": "SRAJ NOVA",
-                "country": "GH",
-                "currency": "GHS",
-                "timezone": "Africa/Accra",
-            },
-        )
+        if not Agency.objects.exists():
+            Agency.objects.create(
+                legal_name="SRAJ NOVA Ltd",
+                trading_name="SRAJ NOVA",
+                country="GH",
+                currency="GHS",
+                timezone="Africa/Accra",
+            )
         ashanti = self._client("sample-ashanti-textile", "Sample Ashanti Cement Works", "Cement")
         takoradi = self._client("sample-tema-logistics", "Sample Takoradi Cement Works", "Cement")
         today = timezone.localdate()
@@ -246,21 +248,16 @@ class Command(BaseCommand):
         post_opening_cash(Decimal("2500.00"), today)
 
     def _client(self, slug, name, sector):
-        return Client.objects.update_or_create(
+        client, _created = Client.objects.get_or_create(
             slug=slug,
             defaults={"legal_name": name, "sector": sector, "status": "active", "is_demo": True, "demo_label": DEMO},
-        )[0]
+        )
+        return client
 
     def _plant(self, client, name, city, region):
         site = client.sites.order_by("created_at").first()
         if site is None:
             site = ClientSite.objects.create(client=client, name=name, city=city, region=region, is_demo=True)
-        else:
-            site.name = name
-            site.city = city
-            site.region = region
-            site.is_demo = True
-            site.save(update_fields=["name", "city", "region", "is_demo", "updated_at"])
         departments = {}
         for label in ("Production", "Packing", "Quality", "Mechanical", "Electrical", "Health and safety"):
             departments[label] = Department.objects.get_or_create(site=site, name=label)[0]

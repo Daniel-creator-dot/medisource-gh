@@ -1,10 +1,13 @@
+from decimal import Decimal
+
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from common.api import ok
+from common.api import error_response, ok
 from modules.identity.models import AGENCY_ROLES, AgencyRole
 from modules.operations.services import command_center, scoped_clients
+from modules.organization.companies import CompanyError, add_client, add_site, update_client
 from modules.organization.models import Agency, Client
 
 
@@ -17,17 +20,23 @@ class AgencyView(APIView):
         agency = Agency.objects.first()
         if agency is None:
             raise NotFound()
-        return ok(
-            {
-                "id": str(agency.id),
-                "legal_name": agency.legal_name,
-                "trading_name": agency.trading_name,
-                "country": agency.country,
-                "currency": agency.currency,
-                "timezone": agency.timezone,
-                "role": "Workforce outsourcing agency. Client factories are external organizations.",
-            }
-        )
+        return ok(_agency_row(agency))
+
+    def post(self, request):
+        if request.user.role not in AGENCY_ROLES:
+            raise PermissionDenied()
+        agency = Agency.objects.order_by("created_at").first()
+        if agency is None:
+            raise NotFound()
+        try:
+            from modules.organization.companies import clean_text
+
+            agency.legal_name = clean_text(request.data.get("legal_name"), "legal name")
+            agency.trading_name = clean_text(request.data.get("trading_name"), "trading name")
+        except CompanyError as exc:
+            return error_response(exc.code, exc.message, 400)
+        agency.save(update_fields=["legal_name", "trading_name", "updated_at"])
+        return ok(_agency_row(agency))
 
 
 class ClientListView(APIView):
@@ -37,22 +46,23 @@ class ClientListView(APIView):
         if request.user.role == AgencyRole.EMPLOYEE:
             raise PermissionDenied()
         clients = scoped_clients(request.user)
-        return ok(
-            [
-                {
-                    "id": str(client.id),
-                    "legal_name": client.legal_name,
-                    "slug": client.slug,
-                    "sector": client.sector,
-                    "status": client.status,
-                    "is_demo": client.is_demo,
-                    "demo_label": client.demo_label,
-                    "site_count": client.sites.count(),
-                    "deployed_workers": client.deployments.filter(is_current=True).count(),
-                }
-                for client in clients
-            ]
-        )
+        return ok([_client_row(client) for client in clients])
+
+    def post(self, request):
+        if request.user.role not in AGENCY_ROLES:
+            raise PermissionDenied()
+        try:
+            client = add_client(
+                legal_name=request.data.get("legal_name"),
+                sector=request.data.get("sector"),
+                site_name=request.data.get("site_name"),
+                city=request.data.get("city"),
+                region=request.data.get("region"),
+                fee_percent=request.data.get("fee_percent"),
+            )
+        except CompanyError as exc:
+            return error_response(exc.code, exc.message, 400)
+        return ok(_client_row(client), status=201)
 
 
 class ClientDetailView(APIView):
@@ -62,27 +72,45 @@ class ClientDetailView(APIView):
         client = scoped_clients(request.user).filter(slug=slug).first()
         if client is None:
             raise NotFound()
-        return ok(
-            {
-                "id": str(client.id),
-                "legal_name": client.legal_name,
-                "slug": client.slug,
-                "sector": client.sector,
-                "status": client.status,
-                "is_demo": client.is_demo,
-                "demo_label": client.demo_label,
-                "sites": [
-                    {
-                        "id": str(site.id),
-                        "name": site.name,
-                        "city": site.city,
-                        "region": site.region,
-                        "departments": [department.name for department in site.departments.all()],
-                    }
-                    for site in client.sites.prefetch_related("departments")
-                ],
-            }
-        )
+        return ok(_client_detail(client))
+
+    def post(self, request, slug):
+        if request.user.role not in AGENCY_ROLES:
+            raise PermissionDenied()
+        client = Client.objects.filter(slug=slug).first()
+        if client is None:
+            raise NotFound()
+        try:
+            update_client(
+                client,
+                legal_name=request.data.get("legal_name"),
+                sector=request.data.get("sector"),
+                status=request.data.get("status") or client.status,
+            )
+        except CompanyError as exc:
+            return error_response(exc.code, exc.message, 400)
+        return ok(_client_detail(client))
+
+
+class ClientSiteCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, slug):
+        if request.user.role not in AGENCY_ROLES:
+            raise PermissionDenied()
+        client = Client.objects.filter(slug=slug).first()
+        if client is None:
+            raise NotFound()
+        try:
+            site = add_site(
+                client,
+                name=request.data.get("name"),
+                city=request.data.get("city"),
+                region=request.data.get("region"),
+            )
+        except CompanyError as exc:
+            return error_response(exc.code, exc.message, 400)
+        return ok({"id": str(site.id), "name": site.name, "city": site.city, "region": site.region}, status=201)
 
 
 class CommandCenterView(APIView):
@@ -92,3 +120,52 @@ class CommandCenterView(APIView):
         if request.user.role == AgencyRole.EMPLOYEE:
             raise PermissionDenied()
         return ok(command_center(request.user))
+
+
+def _agency_row(agency: Agency) -> dict:
+    return {
+        "id": str(agency.id),
+        "legal_name": agency.legal_name,
+        "trading_name": agency.trading_name,
+        "country": agency.country,
+        "currency": agency.currency,
+        "timezone": agency.timezone,
+        "role": "Workforce outsourcing agency. Client factories are separate companies.",
+    }
+
+
+def _fee_percent(client: Client):
+    contract = client.contracts.order_by("-ends_on").first()
+    if contract is None:
+        return None
+    return format((contract.management_fee_rate * Decimal("100")).quantize(Decimal("0.01")), "f")
+
+
+def _client_row(client: Client) -> dict:
+    return {
+        "id": str(client.id),
+        "legal_name": client.legal_name,
+        "slug": client.slug,
+        "sector": client.sector,
+        "status": client.status,
+        "is_demo": client.is_demo,
+        "demo_label": client.demo_label,
+        "site_count": client.sites.count(),
+        "deployed_workers": client.deployments.filter(is_current=True).count(),
+        "fee_percent": _fee_percent(client),
+    }
+
+
+def _client_detail(client: Client) -> dict:
+    row = _client_row(client)
+    row["sites"] = [
+        {
+            "id": str(site.id),
+            "name": site.name,
+            "city": site.city,
+            "region": site.region,
+            "departments": [department.name for department in site.departments.all()],
+        }
+        for site in client.sites.prefetch_related("departments")
+    ]
+    return row

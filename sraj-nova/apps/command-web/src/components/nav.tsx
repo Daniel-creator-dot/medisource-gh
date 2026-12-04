@@ -11,7 +11,7 @@ const items = [
   { href: "/command", label: "Today", icon: LayoutDashboard, roles: plant, match: ["/command", "/work"] },
   { href: "/departments", label: "Plants", icon: Factory, roles: plant, match: ["/departments", "/floor", "/deployment"] },
   { href: "/employees", label: "People", icon: Users, roles: plant, match: ["/employees", "/hr", "/recruitment"] },
-  { href: "/clients", label: "Clients", icon: Building2, roles: plant, match: ["/clients"] },
+  { href: "/clients", label: "Companies", icon: Building2, roles: plant, match: ["/clients", "/agency"] },
   { href: "/finance", label: "Money", icon: Wallet, roles: plant, match: ["/finance", "/accounting"] },
   { href: "/me", label: "My record", icon: UserRound, roles: ["employee"], match: ["/me"] },
   { href: "/settings", label: "Settings", icon: Settings, roles: [...plant, "employee"], match: ["/settings", "/access", "/agency"] },

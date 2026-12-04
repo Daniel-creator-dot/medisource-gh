@@ -36,7 +36,7 @@ export default async function SettingsPage() {
         {settings.can_manage_hr ? <Link className="panel p-4" href="/hr"><p className="text-sm text-[var(--muted)]">People</p><p className="mt-1 font-semibold">Add someone to a department</p></Link> : null}
         {settings.can_manage_hr ? <Link className="panel p-4" href="/recruitment"><p className="text-sm text-[var(--muted)]">Hiring</p><p className="mt-1 font-semibold">Applications waiting for a decision</p></Link> : null}
         <Link className="panel p-4" href="/settings/tax"><p className="text-sm text-[var(--muted)]">Tax</p><p className="mt-1 font-semibold">PAYE and pension are not set up</p></Link>
-        {settings.role.startsWith("agency_") ? <Link className="panel p-4" href="/agency"><p className="text-sm text-[var(--muted)]">Agency</p><p className="mt-1 font-semibold">The company these books belong to</p></Link> : null}
+        {settings.role.startsWith("agency_") ? <Link className="panel p-4" href="/clients"><p className="text-sm text-[var(--muted)]">Companies</p><p className="mt-1 font-semibold">Edit your company or add a customer</p></Link> : null}
       </nav>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <article className="panel p-5">
