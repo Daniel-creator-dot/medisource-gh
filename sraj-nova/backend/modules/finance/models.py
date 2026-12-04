@@ -124,6 +124,38 @@ class SupplierBill(UUIDModel):
     journal = models.OneToOneField(JournalEntry, on_delete=models.PROTECT, related_name="supplier_bill")
 
 
+class PayrollRun(UUIDModel):
+    """A frozen week of gross pay. Net pay is not stored."""
+
+    week_start = models.DateField(unique=True)
+    hours = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    gross = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    employee_count = models.PositiveIntegerField(default=0)
+
+
+class PayrollLine(UUIDModel):
+    run = models.ForeignKey(PayrollRun, on_delete=models.CASCADE, related_name="lines")
+    employee = models.ForeignKey("workforce.Employee", on_delete=models.PROTECT, related_name="payroll_lines")
+    employee_number = models.CharField(max_length=40)
+    employee_name = models.CharField(max_length=160)
+    client_name = models.CharField(max_length=200)
+    site_name = models.CharField(max_length=160)
+    department_name = models.CharField(max_length=160)
+    position_title = models.CharField(max_length=160)
+    legal_employer = models.CharField(max_length=200)
+    hourly_rate = models.DecimalField(max_digits=8, decimal_places=2)
+    hours = models.DecimalField(max_digits=8, decimal_places=2)
+    gross = models.DecimalField(max_digits=12, decimal_places=2)
+    shifts = models.PositiveIntegerField(default=0)
+    on_duty = models.PositiveIntegerField(default=0)
+    present = models.PositiveIntegerField(default=0)
+    late = models.PositiveIntegerField(default=0)
+    absent = models.PositiveIntegerField(default=0)
+    absent_hours = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0.00"))
+    absent_gross = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    days = models.JSONField(default=list)
+
+
 class SupplierPayment(UUIDModel):
     bill = models.ForeignKey(SupplierBill, on_delete=models.PROTECT, related_name="payments")
     journal = models.OneToOneField(JournalEntry, on_delete=models.PROTECT, related_name="supplier_payment")

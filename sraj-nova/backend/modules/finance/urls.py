@@ -1,5 +1,6 @@
 from django.urls import path
 
+from modules.finance.payroll_views import PayrollRollView, PayrollView
 from modules.finance.procurement_views import (
     AccountLedgerView,
     ProcurementView,
@@ -27,6 +28,8 @@ urlpatterns = [
     path("finance/", FinanceView.as_view(), name="finance"),
     path("settings/tax/", TaxSettingsView.as_view(), name="tax-settings"),
     path("finance/worksheets/rebuild/", RebuildInvoicesView.as_view(), name="finance-rebuild"),
+    path("payroll/", PayrollView.as_view(), name="payroll"),
+    path("payroll/roll/", PayrollRollView.as_view(), name="payroll-roll"),
     path("accounting/ledgers/", AccountLedgerView.as_view(), name="account-ledgers"),
     path("procurement/", ProcurementView.as_view(), name="procurement"),
     path("procurement/suppliers/", SupplierCreateView.as_view(), name="procurement-supplier"),

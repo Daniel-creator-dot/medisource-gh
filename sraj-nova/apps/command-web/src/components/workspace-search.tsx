@@ -16,6 +16,8 @@ const pages = [
   ["money", "/finance"],
   ["account", "/accounting/ledger"],
   ["ledger", "/accounting/ledger"],
+  ["payroll", "/payroll"],
+  ["wage", "/payroll"],
   ["procurement", "/procurement"],
   ["purchase", "/procurement"],
   ["supplier", "/procurement"],
