@@ -138,6 +138,35 @@ class Applicant(UUIDModel):
         ordering = ["-created_at"]
 
 
+class RecruitmentCampaign(UUIDModel):
+    """A published hiring notice. Closed means no new application is accepted."""
+
+    name = models.CharField(max_length=160)
+    employer = models.CharField(max_length=160)
+    unit = models.CharField(max_length=80, blank=True)
+    location = models.CharField(max_length=240)
+    requirements = models.TextField(blank=True)
+    closes_on = models.DateField()
+    status = models.CharField(max_length=16, default="closed")
+
+    class Meta:
+        ordering = ["closes_on", "name"]
+
+
+class Vacancy(UUIDModel):
+    campaign = models.ForeignKey(RecruitmentCampaign, on_delete=models.CASCADE, related_name="vacancies")
+    team = models.CharField(max_length=80)
+    shift = models.CharField(max_length=80, blank=True)
+    title = models.CharField(max_length=160)
+    sort = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["campaign", "team", "shift", "title"], name="vacancy_role_once"),
+        ]
+        ordering = ["sort", "title"]
+
+
 class HrNote(UUIDModel):
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="hr_notes")
     visibility = models.CharField(max_length=16, default="standard")

@@ -8,6 +8,7 @@ os.environ.setdefault("CSRF_TRUSTED_ORIGINS", "http://testserver,http://localhos
 from .base import *  # noqa: E402,F403
 
 DEBUG = True
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}}
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 CELERY_TASK_ALWAYS_EAGER = True
 DATABASES = {

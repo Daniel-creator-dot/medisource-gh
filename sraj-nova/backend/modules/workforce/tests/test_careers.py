@@ -26,6 +26,25 @@ def pdf(name="cv.pdf", body=b"%PDF-1.4 sample cv"):
 
 
 @pytest.mark.django_db
+@pytest.mark.django_db
+def test_factory_vacancies_from_the_notice_are_closed(api):
+    roles = api.get("/api/v1/careers/roles/")
+    assert roles.status_code == 200
+    campaign = roles.json()["data"]["closed_campaigns"][0]
+    assert campaign["closed"] is True
+    assert campaign["closes_on"] == "2026-11-30"
+    assert campaign["employer"] == "SRAJ NOVA Engineering Solutions"
+    titles = [title for team in campaign["teams"] for title in team["titles"]]
+    assert len(titles) == 27
+    assert "Mechanical Foreman" in titles
+    assert "Packing & Board Stacking Personnel" in titles
+    assert "Mill & Calcination Attendants" in titles
+    open_titles = {row["title"] for row in roles.json()["data"]["positions"]}
+    assert "Mechanical Foreman" not in open_titles
+    assert "Dryer Kiln Operators" not in open_titles
+
+
+@pytest.mark.django_db
 def test_public_registration_stores_a_cv_and_agency_can_screen_it(api):
     call_command("seed_demo")
     roles = api.get("/api/v1/careers/roles/")
